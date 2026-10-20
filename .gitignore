@@ -1,0 +1,40 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local password reset configuration (may contain SMTP credentials)
+/includes/password_reset_config.php
+
+# Local configuration backups
+*.bak
+*.backup
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# IDE files
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Sensitive configuration
+/includes/password_reset_config.php
+
+# Composer dependencies
+/vendor/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+# Local database configuration
+/includes/db.php
+
+# Database exports and SQL files
+*.sql
+*.sql.gz

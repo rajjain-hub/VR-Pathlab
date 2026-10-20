@@ -1,0 +1,7 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/includes/auth.php';
+$counts=[];
+foreach(['Bookings'=>"SELECT COUNT(*) FROM bookings",'Pending bookings'=>"SELECT COUNT(*) FROM bookings WHERE status='pending'",'Customers'=>"SELECT COUNT(*) FROM users WHERE role='customer'",'New enquiries'=>"SELECT COUNT(*) FROM contact_enquiries WHERE status='new'",'Reports'=>"SELECT COUNT(*) FROM lab_reports"] as $label=>$sql) $counts[$label]=(int)$pdo->query($sql)->fetchColumn();
+$recent=page_rows('SELECT id,booking_reference,full_name,test_name,status,preferred_date FROM bookings ORDER BY id DESC LIMIT 8');
+$pageTitle='Dashboard';require __DIR__.'/includes/header.php';?><div class="stats"><?php foreach($counts as $label=>$count):?><div class="stat"><small><?=esc($label)?></small><strong><?=number_format($count)?></strong></div><?php endforeach;?></div><section class="panel"><h2>Recent bookings</h2><div class="table-wrap"><table><thead><tr><th>Reference</th><th>Customer</th><th>Test</th><th>Date</th><th>Status</th></tr></thead><tbody><?php foreach($recent as $r):?><tr><td><a href="<?=esc(admin_url('booking-details.php?id='.$r['id']))?>"><?=esc($r['booking_reference'])?></a></td><td><?=esc($r['full_name'])?></td><td><?=esc($r['test_name'])?></td><td><?=esc($r['preferred_date'])?></td><td><span class="pill"><?=esc($r['status'])?></span></td></tr><?php endforeach;?></tbody></table></div></section><?php require __DIR__.'/includes/footer.php';

@@ -1,0 +1,10 @@
+{
+    "name": "vr-pathlabs/website",
+    "description": "VR Pathlabs PHP website",
+    "require": {
+        "php": "^8.2",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
+        "phpmailer/phpmailer": "^7.1"
+    }
+}
