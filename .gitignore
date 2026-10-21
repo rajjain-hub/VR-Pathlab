@@ -32,8 +32,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
-# Local database configuration
-/includes/db.php
 
 # Database exports and SQL files
 *.sql
