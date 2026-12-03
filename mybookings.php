@@ -20,6 +20,10 @@ function myBookingEsc($value): string {
 }
 
 $bookings = [];
+$reportsByBooking = [];
+$reportsError = false;
+require_once __DIR__.'/includes/report_access.php';
+reportHeaders();
 $loadError = '';
 
 try {
@@ -50,6 +54,11 @@ try {
     ]);
 
     $bookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    try {
+        $rs=$pdo->prepare('SELECT r.id,b.booking_reference FROM lab_reports r JOIN bookings b ON b.id=r.booking_id JOIN users u ON u.id=b.user_id WHERE '.customerReportScope().' ORDER BY r.id DESC');
+        $rs->execute([(int)$_SESSION['user_id']]);
+        foreach($rs->fetchAll(PDO::FETCH_ASSOC) as $report) $reportsByBooking[$report['booking_reference']][]=(int)$report['id'];
+    } catch(Throwable $e) { $reportsError=true; error_log('Report list unavailable'); }
 
 } catch (Throwable $e) {
     error_log(
@@ -271,6 +280,10 @@ include __DIR__ . '/includes/head.php';
 
                     </div>
 
+                    <?php if ($reportsError): ?><p>Reports temporarily unavailable.</p><?php endif; ?>
+                    <?php foreach ($reportsByBooking[$item['booking_reference']] ?? [] as $reportId): ?>
+                        <p><a class="my-bookings-primary" href="report-download.php?id=<?= $reportId ?>">Download lab report</a></p>
+                    <?php endforeach; ?>
                     <div class="my-bookings-card-bottom">
 
                         <div>
