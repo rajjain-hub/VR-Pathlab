@@ -1,7 +1,6 @@
 <?php
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+require_once __DIR__.'/session.php';
+vrStartSession();
 
 $vrBasePath = str_starts_with((string) ($_SERVER['SCRIPT_NAME'] ?? ''), '/vr-pathlabs-prototype/')
     ? '/vr-pathlabs-prototype' : '';

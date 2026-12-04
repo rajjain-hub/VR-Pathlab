@@ -1,16 +1,8 @@
 <?php
 declare(strict_types=1);
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path' => '/',
-        'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
-    session_start();
-}
+require_once __DIR__.'/includes/session.php';
+vrStartSession();
 header('Cache-Control: no-store, private, max-age=0');
 header('X-Content-Type-Options: nosniff');
 

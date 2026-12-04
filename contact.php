@@ -1,8 +1,7 @@
 <?php
 // Handle contact enquiries before sending any HTML output.
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+require_once __DIR__.'/includes/session.php';
+vrStartSession();
 
 if (empty($_SESSION['contact_csrf_token'])) {
     $_SESSION['contact_csrf_token'] = bin2hex(random_bytes(32));

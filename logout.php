@@ -3,9 +3,8 @@
  * VR Pathlabs — customer logout.
  * Save as /vr-pathlabs-prototype/logout.php.
  */
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+require_once __DIR__.'/includes/session.php';
+vrStartSession();
 
 // Clear all session variables, including the logged-in customer.
 $_SESSION = [];
@@ -24,5 +23,5 @@ if (ini_get('session.use_cookies')) {
 }
 
 session_destroy();
-header('Location: /vr-pathlabs-prototype/index.php', true, 303);
+header('Location: index.php', true, 303);
 exit;

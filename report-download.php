@@ -2,7 +2,8 @@
 declare(strict_types=1);
 require __DIR__.'/includes/report_access.php';
 reportHeaders();
-if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+require_once __DIR__.'/includes/session.php';
+vrStartSession();
 $user = (int)($_SESSION['user_id'] ?? 0);
 $id = filter_input(INPUT_GET,'id',FILTER_VALIDATE_INT) ?: 0;
 if ($user < 1 || $id < 1) { http_response_code(404); exit('Report not found'); }

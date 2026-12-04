@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
+require_once __DIR__.'/includes/session.php';
+vrStartSession();
 // Match appointment dates to the laboratory's local timezone.
 date_default_timezone_set("Asia/Kolkata");
 if (empty($_SESSION["booking_csrf"])) { $_SESSION["booking_csrf"] = bin2hex(random_bytes(32)); }
