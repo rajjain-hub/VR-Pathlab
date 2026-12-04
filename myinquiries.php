@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/includes/session.php';
 vrStartSession();
+require_once __DIR__.'/includes/enquiry_store.php';
 if (empty($_SESSION['user_id']) || (int) $_SESSION['user_id'] < 1) {
     header('Location: login.php');
     exit;
@@ -13,9 +14,11 @@ if (!$accountStmt->fetch()) {
     http_response_code(403);
     exit('Customer account access required.');
 }
+if(vrEnquiriesCloud()) { $enquiries=vrEnquiryList((int)$_SESSION['user_id']); } else {
 $stmt = $pdo->prepare('SELECT id, subject, message, status, admin_reply, replied_at, created_at FROM contact_enquiries WHERE user_id = ? ORDER BY id DESC');
 $stmt->execute([(int) $_SESSION['user_id']]);
 $enquiries = $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
 function enquiryEsc($value): string {
     return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }

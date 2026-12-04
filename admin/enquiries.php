@@ -1,23 +1,26 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/includes/auth.php';
+require_once dirname(__DIR__).'/includes/enquiry_store.php';
 $allowed = ['new', 'in_progress', 'resolved'];
 if (is_post()) {
     check_token();
-    $id = (int) ($_POST['id'] ?? 0);
+    $id = vrEnquiriesCloud() ? (string)($_POST['id']??'') : (int)($_POST['id']??0);
     $status = field('status');
     $reply = field('admin_reply');
-    if ($id < 1 || !in_array($status, $allowed, true) || mb_strlen($reply) > 5000) {
+    if ((vrEnquiriesCloud() ? !preg_match('/^[a-f0-9]{32}$/D',(string)$id) : $id < 1) || !in_array($status, $allowed, true) || mb_strlen($reply) > 5000) {
         http_response_code(422);
         exit('Invalid enquiry status or reply.');
     }
+    if(vrEnquiriesCloud()) { vrEnquiryReply((string)$id,$status,$reply,(int)$admin['id']); } else {
     $stmt = $pdo->prepare('UPDATE contact_enquiries SET status = ?, admin_reply = ?, replied_at = CASE WHEN ? <> "" THEN NOW() ELSE NULL END WHERE id = ?');
     $stmt->execute([$status, $reply !== '' ? $reply : null, $reply, $id]);
     audit((int) $admin['id'], 'enquiry_updated', 'enquiry', $id);
+    }
     flash('Enquiry saved.');
     go('enquiries.php');
 }
-$rows = page_rows('SELECT * FROM contact_enquiries ORDER BY id DESC LIMIT 200');
+$rows = vrEnquiriesCloud() ? vrEnquiryList() : page_rows('SELECT * FROM contact_enquiries ORDER BY id DESC LIMIT 200');
 $pageTitle = 'Enquiries';
 require __DIR__ . '/includes/header.php';
 ?>
@@ -34,7 +37,7 @@ require __DIR__ . '/includes/header.php';
                     <td>
                         <form method="post">
                             <input type="hidden" name="csrf" value="<?= esc(token()) ?>">
-                            <input type="hidden" name="id" value="<?= (int) $r['id'] ?>">
+                            <input type="hidden" name="id" value="<?= esc((string)$r['id']) ?>">
                             <label>Status
                                 <select name="status">
                                     <?php foreach ($allowed as $v): ?>

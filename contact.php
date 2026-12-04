@@ -2,6 +2,7 @@
 // Handle contact enquiries before sending any HTML output.
 require_once __DIR__.'/includes/session.php';
 vrStartSession();
+require_once __DIR__.'/includes/enquiry_store.php';
 
 if (empty($_SESSION['contact_csrf_token'])) {
     $_SESSION['contact_csrf_token'] = bin2hex(random_bytes(32));
@@ -74,6 +75,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+            if (vrEnquiriesCloud()) {
+                vrEnquiryCreate(['user_id'=>$customerId,'full_name'=>$contactValues['fullname'],'email'=>$customerEmail??$contactValues['email'],'phone'=>$contactValues['phone'],'subject'=>$contactSubjects[$contactValues['enquirytype']],'message'=>$contactValues['message']]);
+            } else {
             $stmt = $pdo->prepare(
                 'INSERT INTO contact_enquiries (user_id, full_name, email, phone, subject, message, status)
                  VALUES (:user_id, :full_name, :email, :phone, :subject, :message, :status)'
@@ -87,6 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'message' => $contactValues['message'],
                 'status' => 'new',
             ]);
+            }
             $_SESSION['contact_success'] = true;
             $_SESSION['contact_csrf_token'] = bin2hex(random_bytes(32));
             header('Location: contact.php?sent=1', true, 303);

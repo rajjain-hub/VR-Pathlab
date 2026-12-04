@@ -1,0 +1,2 @@
+# Enquiry integration
+The contact form, customer history, admin replies and notification header share the opt-in Firestore enquiry store. Keep VR_ENQUIRY_BACKEND unset until the composite index is deployed and existing enquiries are migrated. SQL user IDs remain authoritative during this transition. No existing records are copied or deleted by this commit. Admin updates retain the last editor in the document; full audit history migration remains pending. Test with synthetic data before enabling.

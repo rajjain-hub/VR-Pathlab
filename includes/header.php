@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__.'/session.php';
 vrStartSession();
+require_once __DIR__.'/enquiry_store.php';
 
 $vrBasePath = str_starts_with((string) ($_SERVER['SCRIPT_NAME'] ?? ''), '/vr-pathlabs-prototype/')
     ? '/vr-pathlabs-prototype' : '';
@@ -13,6 +14,11 @@ if ($isLoggedIn) {
         $vrCustomer = $pdo->prepare("SELECT id FROM users WHERE id = ? AND role = 'customer' AND is_active = 1 LIMIT 1");
         $vrCustomer->execute([(int) $_SESSION['user_id']]);
         if ($vrCustomer->fetchColumn()) {
+            if(vrEnquiriesCloud()) {
+                $enquiryRows=array_values(array_filter(vrEnquiryList((int)$_SESSION['user_id']),static fn($r)=>!empty($r['replied_at'])||$r['status']!=='new'));
+                usort($enquiryRows,static fn($a,$b)=>strcmp($b['updated_at'],$a['updated_at']));
+                $enquiryRows=array_slice($enquiryRows,0,5);
+            } else {
             $vrEnquiries = $pdo->prepare(
                 "SELECT id, subject, status, admin_reply, replied_at, updated_at
                  FROM contact_enquiries
@@ -20,7 +26,9 @@ if ($isLoggedIn) {
                  ORDER BY updated_at DESC LIMIT 5"
             );
             $vrEnquiries->execute([(int) $_SESSION['user_id']]);
-            foreach ($vrEnquiries->fetchAll(PDO::FETCH_ASSOC) as $item) {
+            $enquiryRows=$vrEnquiries->fetchAll(PDO::FETCH_ASSOC);
+            }
+            foreach ($enquiryRows as $item) {
                 $reply = trim((string) ($item['admin_reply'] ?? ''));
                 $hasReply = $reply !== '';
                 $vrNotifications[] = [
