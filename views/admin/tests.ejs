@@ -1,0 +1,57 @@
+<%- include('partials/header', { pageTitle: 'Tests Management', currentAdminPage: 'tests.php' }) %>
+<section class="panel">
+    <h2>Tests Management</h2>
+    <p><a href="/admin/tests.php?type=individual">Individual Tests</a> |
+       <a href="/admin/tests.php?type=bundle">Test by Category</a></p>
+    <p>Editing: <strong><%= label %></strong></p>
+</section>
+<section class="panel">
+    <h2><%= edit ? 'Edit' : 'Add' %> <%= label %></h2>
+    <form method="post" action="/admin/<%= redirect %>" class="form-grid">
+        <input type="hidden" name="csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="action" value="save">
+        <input type="hidden" name="type" value="<%= type %>">
+        <input type="hidden" name="id" value="<%= edit ? edit.id : 0 %>">
+        <label>Name<input required maxlength="<%= type === 'bundle' ? 100 : 180 %>" name="name" value="<%= edit ? edit.name : '' %>"></label>
+        <% if (type === 'individual') { %>
+            <label>Category<input required maxlength="100" name="category" value="<%= edit ? edit.category : '' %>"></label>
+        <% } %>
+        <label>Price (INR)<input required type="number" min="0" max="99999999" step="0.01" name="price" value="<%= edit ? edit.price : '0' %>"></label>
+        <% if (type === 'bundle') { %>
+            <label class="wide">Included Tests (comma-separated or one per line)
+                <textarea name="included_tests" rows="5"><%= edit ? (edit.included_tests || '') : '' %></textarea>
+            </label>
+        <% } %>
+        <label class="wide">Description<textarea name="description" maxlength="5000" rows="4"><%= edit ? (edit.description || '') : '' %></textarea></label>
+        <button type="submit">Save <%= label %></button>
+        <% if (edit) { %><a href="/admin/<%= redirect %>">Cancel edit</a><% } %>
+    </form>
+</section>
+<section class="panel">
+    <h2>Existing <%= type === 'individual' ? 'Individual Tests' : 'Category Bundles' %></h2>
+    <div class="table-wrap"><table>
+        <thead><tr><th>Name</th><% if (type === 'individual') { %><th>Category</th><% } else { %><th>Included Tests</th><% } %><th>Price</th><th>State</th><th>Actions</th></tr></thead>
+        <tbody>
+        <% rows.forEach(function(row) { %>
+            <tr>
+                <td><%= row.name %></td>
+                <td><%= type === 'individual' ? row.category : (row.included_tests || '') %></td>
+                <td>₹<%= Number(row.price).toFixed(2) %></td>
+                <td><%= row.is_active ? 'Active' : 'Inactive' %></td>
+                <td>
+                    <a href="/admin/<%= redirect %>&edit=<%= row.id %>">Edit</a>
+                    <form method="post" action="/admin/<%= redirect %>" class="inline">
+                        <input type="hidden" name="csrf" value="<%= csrfToken %>">
+                        <input type="hidden" name="type" value="<%= type %>">
+                        <input type="hidden" name="action" value="toggle">
+                        <input type="hidden" name="id" value="<%= row.id %>">
+                        <button type="submit"><%= row.is_active ? 'Deactivate' : 'Activate' %></button>
+                    </form>
+                </td>
+            </tr>
+        <% }); %>
+        <% if (!rows || rows.length === 0) { %><tr><td colspan="5">No records yet.</td></tr><% } %>
+        </tbody>
+    </table></div>
+</section>
+<%- include('partials/footer') %>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title><%= pageTitle || 'Dashboard' %> | VR Pathlabs Admin</title>
+    <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+<div class="shell">
+    <%- include('sidebar', { currentAdminPage }) %>
+    <main class="main">
+        <header class="top">
+            <div>
+                <small>VR PATHLABS / ADMINISTRATION</small>
+                <h1><%= pageTitle || 'Dashboard' %></h1>
+            </div>
+            <span><%= admin ? admin.full_name : 'Admin' %></span>
+        </header>
+        <% if (flashMessage) { %>
+            <p class="notice"><%= flashMessage %></p>
+        <% } %>

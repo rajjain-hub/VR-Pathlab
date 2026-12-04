@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<%- include('partials/head', { pageTitle: 'Tests | VR Pathlabs' }) %>
+<body>
+<%- include('partials/header') %>
+<main class="vr-tests">
+
+    <h1 class="welcome">Tests &amp; Packages</h1>
+
+    <div class="testsearch">
+        <input type="search" id="testsearch" placeholder="Search Tests or packages"
+            aria-label="Search tests or packages">
+        <input type="button" id="searchbutton" value="Search">
+    </div>
+
+    <div class="popularsearches">
+        <span>Popular Searches :</span>
+        <a href="#fullbody">Full Body Checkup</a>
+        <a href="#" data-search="Liver Function Test (LFT)">LFT</a>
+        <a href="#" data-search="Kidney Function Test (KFT)">KFT</a>
+        <a href="#" data-search="Lipid Profile">Lipid Profile</a>
+        <a href="#" data-search="Thyroid Profile">Thyroid Test</a>
+        <a href="#" data-search="Blood Sugar">Sugar Test</a>
+    </div>
+
+    <h2 class="packageheading">Health Checkup Packages</h2>
+    <div class="sliderwrapper">
+        <div class="packageslider" id="packageSlider">
+
+            <% activePackages.forEach(function(pkg) { %>
+                <div class="packageslide">
+                    <a href="#<%= pkg.anchor %>">
+                        <% if (pkg.image_path) { %>
+                            <img src="/<%= encodeURI(pkg.image_path) %>" class="packageimg"
+                                 alt="<%= pkg.name %>" loading="lazy">
+                        <% } else { %>
+                            <span><%= pkg.name %></span>
+                        <% } %>
+                    </a>
+                    <a href="#<%= pkg.anchor %>" class="learnmore">Learn More</a>
+                </div>
+            <% }); %>
+            <% if (!activePackages || activePackages.length === 0) { %>
+                <p>No health checkup packages are currently available.</p>
+            <% } %>
+
+        </div>
+
+        <div class="slidercontrols">
+            <input type="button" id="prevslide" aria-label="Previous slide" value="❮">
+            <input type="button" id="nextslide" aria-label="Next slide" value="❯">
+        </div>
+
+    </div>
+    <div class="testactions">
+        <a href="/booking.php" class="booktest">Book Now</a>
+    </div>
+
+    <% activePackages.forEach(function(pkg) { %>
+        <section class="packagedetails" id="<%= pkg.anchor %>">
+            <h2><%= pkg.name %></h2>
+            <% if (pkg.description) { %>
+                <p><%- escapeHtml(pkg.description).replace(/\n/g, '<br>') %></p>
+            <% } %>
+
+            <% if (pkg.testGroups && pkg.testGroups.length > 0) { %>
+                <h3>Tests Included (<%= pkg.testCount %> Tests)</h3>
+                <% pkg.testGroups.forEach(function(group) { %>
+                    <% if (group.heading) { %>
+                        <h4><%= group.heading %></h4>
+                    <% } %>
+                    <ul>
+                        <% group.tests.forEach(function(testName) { %>
+                            <li><%= testName %></li>
+                        <% }); %>
+                    </ul>
+                <% }); %>
+            <% } %>
+
+            <% [
+                ['sample_required', 'Sample Required'],
+                ['fasting_instructions', 'Fasting Required'],
+                ['home_collection', 'Home Sample Collection'],
+                ['report_availability', 'Report Availability']
+            ].forEach(function(pair) { %>
+                <% if (pkg[pair[0]]) { %>
+                    <h3><%= pair[1] %></h3>
+                    <p><%- escapeHtml(pkg[pair[0]]).replace(/\n/g, '<br>') %></p>
+                <% } %>
+            <% }); %>
+            <p class="detailprice">₹<%= Number(pkg.price).toLocaleString('en-IN', { maximumFractionDigits: 0 }) %></p>
+            <a href="/contact.php" class="booktest">Enquire Now</a>
+            <a href="#packageSlider" class="backtopackages">Back</a>
+        </section>
+    <% }); %>
+
+    <section class="individualtests">
+
+        <h2>Individual Tests</h2>
+
+        <table class="testtable">
+            <thead>
+                <tr>
+                    <th>Test Name</th>
+                    <th>Category</th>
+                    <th>Price</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% if (!activeLabTests || activeLabTests.length === 0) { %>
+                    <tr><td colspan="3">No individual tests are currently available.</td></tr>
+                <% } else { %>
+                    <% activeLabTests.forEach(function(labTest) { %>
+                        <tr>
+                            <td><%= labTest.name %></td>
+                            <td><%= labTest.category %></td>
+                            <td>₹<%= Number(labTest.price).toFixed(2) %></td>
+                        </tr>
+                    <% }); %>
+                <% } %>
+            </tbody>
+        </table>
+
+    </section>
+
+    <section class="testcategories">
+        <h2>Test by Category</h2>
+        <table class="testtable">
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th>Available Tests</th>
+                    <th>Package Price</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% if (!activeCategoryBundles || activeCategoryBundles.length === 0) { %>
+                    <tr><td colspan="3">No test categories are currently available.</td></tr>
+                <% } else { %>
+                    <% activeCategoryBundles.forEach(function(bundle) { %>
+                        <tr>
+                            <td><%= bundle.name %></td>
+                            <td><%- escapeHtml(bundle.included_tests || '').replace(/\n/g, '<br>') %></td>
+                            <td>₹<%= Number(bundle.price).toLocaleString('en-IN', { maximumFractionDigits: 0 }) %></td>
+                        </tr>
+                    <% }); %>
+                <% } %>
+            </tbody>
+        </table>
+
+        <div class="testactions">
+            <a href="/contact.php" class="booktest">Enquire Now</a>
+            <a href="/booking.php" class="booktest">Book Now</a>
+        </div>
+    </section>
+
+</main>
+<%- include('partials/footer') %>
+<%- include('partials/scripts') %>
+</body>
+</html>

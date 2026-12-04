@@ -1,0 +1,9 @@
+<%- include('partials/header', { pageTitle: 'Log out', currentAdminPage: '' }) %>
+<section class="panel">
+    <p>End your admin session?</p>
+    <form method="post" action="/admin/logout.php">
+        <input type="hidden" name="csrf" value="<%= csrfToken %>">
+        <button type="submit">Log out</button>
+    </form>
+</section>
+<%- include('partials/footer') %>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<%- include('partials/head', { pageTitle: 'My Enquiries | VR Pathlabs' }) %>
+<body>
+<%- include('partials/header') %>
+<main class="contactpage" style="min-height:65vh;">
+    <h1 class="welcome">My Enquiries</h1>
+    <p class="contactintro">Track your enquiries and read replies from VR Pathlabs.</p>
+    <div class="contactlayout" style="display:block;max-width:1000px;margin:20px auto;">
+        <% if (!enquiries || enquiries.length === 0) { %>
+            <section class="contactenquiry">
+                <p>You haven't submitted any enquiries while logged in yet.</p>
+                <a class="booktest" href="/contact.php">Send an Enquiry</a>
+            </section>
+        <% } else { %>
+            <% enquiries.forEach(function(e) { %>
+                <section class="contactenquiry" style="margin-bottom:20px;">
+                    <h2><%= e.subject %></h2>
+                    <p><strong>Submitted:</strong> <%= e.created_at %></p>
+                    <p><strong>Status:</strong> <%= String(e.status).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) %></p>
+                    <h3>Your Message</h3>
+                    <p style="white-space:pre-wrap;overflow-wrap:anywhere;"><%= e.message %></p>
+                    <h3>Admin Reply</h3>
+                    <% if (e.admin_reply) { %>
+                        <p style="white-space:pre-wrap;overflow-wrap:anywhere;"><%= e.admin_reply %></p>
+                        <% if (e.replied_at) { %><small>Replied: <%= e.replied_at %></small><% } %>
+                    <% } else { %>
+                        <p>No reply yet. Please check back later.</p>
+                    <% } %>
+                </section>
+            <% }); %>
+        <% } %>
+    </div>
+</main>
+<%- include('partials/footer') %>
+<%- include('partials/scripts') %>
+</body>
+</html>

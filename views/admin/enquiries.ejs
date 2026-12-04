@@ -1,0 +1,36 @@
+<%- include('partials/header', { pageTitle: 'Enquiries', currentAdminPage: 'enquiries.php' }) %>
+<section class="panel">
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>From</th><th>Enquiry</th><th>Date</th><th>Status and admin reply</th></tr></thead>
+            <tbody>
+            <% rows.forEach(function(r) { %>
+                <tr>
+                    <td><%= r.full_name %><small><%= r.email %></small></td>
+                    <td><strong><%= r.subject %></strong><p class="message"><%- escapeHtml(r.message).replace(/\n/g, '<br>') %></p></td>
+                    <td><%= r.created_at %></td>
+                    <td>
+                        <form method="post" action="/admin/enquiries.php">
+                            <input type="hidden" name="csrf" value="<%= csrfToken %>">
+                            <input type="hidden" name="id" value="<%= r.id %>">
+                            <label>Status
+                                <select name="status">
+                                    <% allowed.forEach(function(v) { %>
+                                        <option value="<%= v %>" <%= r.status === v ? 'selected' : '' %>><%= v.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) %></option>
+                                    <% }); %>
+                                </select>
+                            </label>
+                            <label>Reply to customer
+                                <textarea name="admin_reply" rows="4" maxlength="5000" placeholder="Write your reply here..." style="display:block;width:100%;min-width:230px;max-width:420px;box-sizing:border-box;"><%= r.admin_reply || '' %></textarea>
+                            </label>
+                            <% if (r.replied_at) { %><small>Last replied: <%= r.replied_at %></small><% } %>
+                            <button type="submit">Save Status &amp; Reply</button>
+                        </form>
+                    </td>
+                </tr>
+            <% }); %>
+            </tbody>
+        </table>
+    </div>
+</section>
+<%- include('partials/footer') %>

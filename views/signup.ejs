@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<%- include('partials/head', { pageTitle: 'Sign Up | VR Pathlabs' }) %>
+<body>
+<%- include('partials/header') %>
+<main class="loginpage">
+    <section class="logincard">
+        <h1>Create Account</h1>
+        <p class="loginwelcome">Sign up to create your VR Pathlabs account.</p>
+
+        <% if (success) { %>
+            <p role="status">Your account has been created successfully. <a href="/login.php" style="color:#8de0cc;">Go to login</a>.</p>
+        <% } %>
+
+        <% if (errors && errors.length > 0) { %>
+            <div role="alert" style="color:#ffd4d4;margin-bottom:14px;">
+                <% errors.forEach(function(error) { %>
+                    <p><%= error %></p>
+                <% }); %>
+            </div>
+        <% } %>
+
+        <form class="loginform" id="signupform" method="post" action="/signup.php">
+            <input type="hidden" name="csrf_token" value="<%= signupCsrf %>">
+            <div class="loginfield">
+                <label for="signupname">Full Name</label>
+                <input type="text" id="signupname" name="name" placeholder="Enter your full name" autocomplete="name" maxlength="120" value="<%= name %>" required>
+            </div>
+            <div class="loginfield">
+                <label for="signupemail">Email ID</label>
+                <input type="email" id="signupemail" name="email" placeholder="Enter your email ID" autocomplete="email" maxlength="254" value="<%= email %>" required>
+            </div>
+            <div class="loginfield">
+                <label for="signuppassword">Password</label>
+                <div class="password-wrapper">
+                    <input type="password" id="signuppassword" name="password" placeholder="Create a password" minlength="8" pattern="(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}" title="Password must contain at least 8 characters, one capital letter, one number, and one special character" autocomplete="new-password" required>
+                    <button type="button" class="toggle-password" onclick="togglePassword('signuppassword')" aria-label="Show or hide password">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="loginfield">
+                <label for="confirmpassword">Confirm Password</label>
+                <div class="password-wrapper">
+                    <input type="password" id="confirmpassword" name="confirmpassword" placeholder="Confirm your password" minlength="8" autocomplete="new-password" required>
+                    <button type="button" class="toggle-password" onclick="togglePassword('confirmpassword')" aria-label="Show or hide password">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </div>
+            </div>
+            <button type="submit" class="loginbutton">Sign Up</button>
+        </form>
+        <p class="loginsignup">Already have an account? <a href="/login.php">Login</a></p>
+    </section>
+</main>
+<%- include('partials/footer') %>
+<%- include('partials/scripts') %>
+<script>
+document.getElementById('signupform').addEventListener('submit', function (event) {
+    const password = document.getElementById('signuppassword');
+    const confirm = document.getElementById('confirmpassword');
+    if (password.value !== confirm.value) {
+        event.preventDefault();
+        confirm.setCustomValidity('Passwords do not match');
+        confirm.reportValidity();
+    } else {
+        confirm.setCustomValidity('');
+    }
+    event.stopImmediatePropagation();
+}, true);
+document.getElementById('confirmpassword').addEventListener('input', function () {
+    this.setCustomValidity('');
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+<aside class="sidebar">
+    <div class="brand">✚ VR <span>Pathlabs</span><small>ADMIN CONSOLE</small></div>
+    <nav>
+        <% const navItems = [
+            ['index.php', 'Dashboard'],
+            ['bookings.php', 'Bookings'],
+            ['customers.php', 'Customers'],
+            ['enquiries.php', 'Enquiries'],
+            ['tests.php', 'Tests'],
+            ['packages.php', 'Packages'],
+            ['reports.php', 'Reports'],
+            ['audit-logs.php', 'Audit logs'],
+            ['settings.php', 'Settings']
+        ]; %>
+        <% navItems.forEach(function(item) { %>
+            <a class="<%= currentAdminPage === item[0] ? 'active' : '' %>" href="/admin/<%= item[0] %>"><%= item[1] %></a>
+        <% }); %>
+    </nav>
+    <a class="logout" href="/admin/logout.php">Log out</a>
+</aside>

@@ -1,0 +1,37 @@
+<%- include('partials/header', { pageTitle: 'Booking details', currentAdminPage: 'bookings.php' }) %>
+<section class="panel">
+    <h2><%= r.booking_reference %></h2>
+    <div class="details">
+        <% const fields = [
+            ['full_name', 'Customer'],
+            ['phone', 'Phone'],
+            ['test_type', 'Test type'],
+            ['test_name', 'Test'],
+            ['patient_count', 'Patients'],
+            ['collection_type', 'Collection'],
+            ['preferred_date', 'Date'],
+            ['preferred_time', 'Time'],
+            ['address', 'Address'],
+            ['additional_message', 'Notes'],
+            ['payment_reference', 'Payment reference']
+        ]; %>
+        <% fields.forEach(function([key, label]) { %>
+            <div><small><%= label %></small><p><%= r[key] || '' %></p></div>
+        <% }); %>
+        <div><small>Payment status (read-only)</small><p><%= String(r.payment_status).charAt(0).toUpperCase() + String(r.payment_status).slice(1) %></p></div>
+    </div>
+    <h2>Update booking status</h2>
+    <p>Payment status cannot be changed here until verified payment processing is implemented.</p>
+    <form method="post" action="/admin/booking-details.php?id=<%= r.id %>" class="form-grid">
+        <input type="hidden" name="csrf" value="<%= csrfToken %>">
+        <label>Booking status
+            <select name="status">
+                <% statuses.forEach(function(v) { %>
+                    <option value="<%= v %>" <%= r.status === v ? 'selected' : '' %>><%= v.charAt(0).toUpperCase() + v.slice(1) %></option>
+                <% }); %>
+            </select>
+        </label>
+        <button type="submit">Save changes</button>
+    </form>
+</section>
+<%- include('partials/footer') %>

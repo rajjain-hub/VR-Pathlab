@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<%- include('partials/head', { pageTitle: 'Login | VR Pathlabs' }) %>
+
+<body>
+
+<%- include('partials/header') %>
+
+<main class="loginpage">
+
+    <!-- LOGIN CARD -->
+    <section class="logincard">
+
+        <h1>Login</h1>
+
+        <p class="loginwelcome">
+            Welcome back! Log in to your account.
+        </p>
+
+        <% if (loginError) { %>
+            <p role="alert" style="color:#ffd4d4; margin-bottom:14px;">
+                <%= loginError %>
+            </p>
+        <% } %>
+
+        <!-- LOGIN FORM -->
+        <form class="loginform" id="loginform" method="post" action="/login.php">
+            <input type="hidden" name="csrf_token" value="<%= loginCsrf %>">
+
+            <!-- EMAIL FIELD -->
+            <div class="loginfield">
+
+                <label for="loginemail">
+                    Email ID
+                </label>
+
+                <input
+                    type="email"
+                    id="loginemail"
+                    name="email"
+                    placeholder="Enter your email ID"
+                    autocomplete="username"
+                    maxlength="254"
+                    value="<%= loginEmail %>"
+                    required
+                >
+
+            </div>
+
+            <!-- PASSWORD FIELD -->
+            <div class="loginfield">
+
+                <label for="loginpassword">
+                    Password
+                </label>
+
+                <div class="password-wrapper">
+
+                    <input
+                        type="password"
+                        id="loginpassword"
+                        name="password"
+                        placeholder="Enter your password"
+                        autocomplete="current-password"
+                        required
+                    >
+
+                    <!-- SHOW / HIDE PASSWORD -->
+                    <button
+                        type="button"
+                        class="toggle-password"
+                        onclick="togglePassword('loginpassword')"
+                        aria-label="Show password"
+                        aria-pressed="false"
+                    >
+
+                        <svg
+                            width="22"
+                            height="22"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        >
+                            <path
+                                d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"
+                            />
+
+                            <circle
+                                cx="12"
+                                cy="12"
+                                r="3"
+                            />
+                        </svg>
+
+                    </button>
+
+                </div>
+
+            </div>
+
+            <!-- PASSWORD RECOVERY -->
+            <div class="login-forgot-row">
+                <a href="/forgot-password.php" class="login-forgot-link">
+                    Forgot Password?
+                </a>
+            </div>
+
+            <!-- LOGIN BUTTON -->
+            <button type="submit" class="loginbutton">
+                Login
+            </button>
+
+        </form>
+
+        <!-- SIGNUP LINK -->
+        <p class="loginsignup">
+
+            Don't have an account?
+
+            <a href="/signup.php">
+                Sign Up
+            </a>
+
+        </p>
+
+    </section>
+
+</main>
+
+<style>
+.login-forgot-row {
+    display: flex;
+    justify-content: flex-end;
+    margin: -2px 0 18px;
+}
+.login-forgot-link {
+    color: #b4e6ff;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.login-forgot-link:hover,
+.login-forgot-link:focus-visible {
+    color: #ffffff;
+    text-decoration: underline;
+}
+</style>
+
+<%- include('partials/footer') %>
+<%- include('partials/scripts') %>
+<script>
+(function () {
+    const form = document.getElementById('loginform');
+    if (form) {
+        form.addEventListener('submit', function (event) {
+            event.stopImmediatePropagation();
+        }, true);
+    }
+})();
+</script>
+
+</body>
+</html>

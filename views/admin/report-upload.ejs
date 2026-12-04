@@ -1,0 +1,12 @@
+<%- include('partials/header', { pageTitle: 'Upload report', currentAdminPage: 'reports.php' }) %>
+<section class="panel">
+    <% if (error) { %><p class="error"><%= error %></p><% } %>
+    <form method="post" action="/admin/report-upload.php" enctype="multipart/form-data" class="form-grid">
+        <input type="hidden" name="csrf" value="<%= csrfToken %>">
+        <label>Booking ID<input name="booking_id" type="number" min="1" required></label>
+        <label>PDF report (max 4 MB)<input name="report" type="file" accept="application/pdf,.pdf" required></label>
+        <button>Upload securely</button>
+    </form>
+    <p class="muted">Reports are validated (PDF signature, max 4 MB, SHA-256 hash) and stored privately. No public links are created.</p>
+</section>
+<%- include('partials/footer') %>

@@ -1,0 +1,30 @@
+<%- include('partials/header', { pageTitle: 'Customers', currentAdminPage: 'customers.php' }) %>
+<section class="panel">
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Bookings</th>
+                    <th>Active</th>
+                    <th>Joined</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% rows.forEach(function(r) { %>
+                    <tr>
+                        <td><%= r.full_name %></td>
+                        <td><%= r.email %></td>
+                        <td><%= r.display_phone || 'Not provided' %></td>
+                        <td><%= r.booking_count %></td>
+                        <td><%= r.is_active ? 'Yes' : 'No' %></td>
+                        <td><%= r.created_at %></td>
+                    </tr>
+                <% }); %>
+            </tbody>
+        </table>
+    </div>
+</section>
+<%- include('partials/footer') %>

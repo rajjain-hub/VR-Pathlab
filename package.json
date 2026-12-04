@@ -1,0 +1,21 @@
+{
+  "name": "vr-pathlabs",
+  "version": "1.0.0",
+  "description": "VR Pathlabs diagnostic sample collection and booking web application",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check data/store.js",
+    "lint": "node --check server.js && node --check data/store.js",
+    "test": "node --test tests/app.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "ejs": "^7.0.2",
+    "express": "^5.3.0",
+    "express-session": "^1.19.0",
+    "multer": "^2.5.0"
+  }
+}

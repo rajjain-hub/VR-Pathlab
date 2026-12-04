@@ -1,6 +1,0 @@
-<?php
-declare(strict_types=1);
-require __DIR__.'/includes/auth.php';
-$status=(string)($_GET['status']??'');$allowed=['pending','confirmed','completed','cancelled'];
-$rows=in_array($status,$allowed,true)?page_rows('SELECT * FROM bookings WHERE status=? ORDER BY id DESC LIMIT 200',[$status]):page_rows('SELECT * FROM bookings ORDER BY id DESC LIMIT 200');
-$pageTitle='Bookings';require __DIR__.'/includes/header.php';?><section class="panel"><form method="get" class="toolbar"><label>Status <select name="status"><option value="">All</option><?php foreach($allowed as $v):?><option value="<?=esc($v)?>" <?=$status===$v?'selected':''?>><?=esc(ucfirst($v))?></option><?php endforeach;?></select></label><button>Filter</button></form><div class="table-wrap"><table><thead><tr><th>Reference</th><th>Customer</th><th>Test</th><th>Date</th><th>Status</th><th>Details</th></tr></thead><tbody><?php foreach($rows as $r):?><tr><td><?=esc($r['booking_reference'])?></td><td><?=esc($r['full_name'])?></td><td><?=esc($r['test_name'])?></td><td><?=esc($r['preferred_date'])?></td><td><?=esc($r['status'])?></td><td><a href="<?=esc(admin_url('booking-details.php?id='.$r['id']))?>">Open</a></td></tr><?php endforeach;?></tbody></table></div></section><?php require __DIR__.'/includes/footer.php';

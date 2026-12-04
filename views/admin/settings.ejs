@@ -1,0 +1,15 @@
+<%- include('partials/header', { pageTitle: 'Settings', currentAdminPage: 'settings.php' }) %>
+<section class="panel">
+    <h2>Admin account</h2>
+    <p><%= admin.full_name %> — <%= admin.email %></p>
+    <h2>Change password</h2>
+    <% if (error) { %><p class="error"><%= error %></p><% } %>
+    <form method="post" action="/admin/settings.php" class="form-grid">
+        <input type="hidden" name="csrf" value="<%= csrfToken %>">
+        <label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label>
+        <label>New password<input type="password" name="new_password" autocomplete="new-password" minlength="12" required></label>
+        <label>Confirm password<input type="password" name="confirm_password" autocomplete="new-password" minlength="12" required></label>
+        <button>Update password</button>
+    </form>
+</section>
+<%- include('partials/footer') %>
