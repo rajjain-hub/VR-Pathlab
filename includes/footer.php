@@ -98,6 +98,7 @@ $vrBasePath = str_starts_with(
     <!-- COPYRIGHT -->
     <div class="vr-footer-copyright">
 
+        <a href="<?= htmlspecialchars($vrBasePath, ENT_QUOTES, 'UTF-8') ?>/privacy.html">Privacy Policy</a> · <a href="<?= htmlspecialchars($vrBasePath, ENT_QUOTES, 'UTF-8') ?>/terms.html">Terms of Service</a><br>
         © <?= date('Y') ?> VR Pathlabs.
         All Rights Reserved.
 
