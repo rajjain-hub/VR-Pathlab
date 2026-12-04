@@ -23,3 +23,6 @@ jobs:
 
       - name: Firebase identity validation
         run: php tests/firebase_auth_test.php
+
+      - name: Report ownership and expiry tests
+        run: php tests/firebase_records_test.php
