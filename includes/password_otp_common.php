@@ -43,7 +43,7 @@ function otpSend(string $email, string $name, string $code): void {
     $token = otpGmailRequest('https://oauth2.googleapis.com/token', http_build_query($params), ['Content-Type: application/x-www-form-urlencoded']);
     if (empty($token['access_token'])) throw new RuntimeException('OTP mail authorization unavailable');
     $message = implode("\r\n", [
-        'From: VR Pathlabs <vrpathlabs.official@gmail.com>',
+        'From: VR Pathlabs <vrgrp.official@gmail.com>',
         'To: '.$email,
         'Subject: Your VR Pathlabs password reset OTP',
         'MIME-Version: 1.0',
