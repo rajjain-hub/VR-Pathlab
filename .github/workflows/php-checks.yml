@@ -20,3 +20,6 @@ jobs:
         run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
       - name: Firestore conversion unit tests
         run: php tests/firestore_documents_test.php
+
+      - name: Firebase identity validation
+        run: php tests/firebase_auth_test.php
