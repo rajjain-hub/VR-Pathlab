@@ -130,6 +130,9 @@
 
 </main>
 <%- include('partials/footer') %>
+<% if (contactSuccess && contactLast) { %>
+<script type="application/json" id="vr-enquiry-firestore-sync"><%- JSON.stringify(contactLast) %></script>
+<% } %>
 <%- include('partials/scripts') %>
 </body>
 </html>

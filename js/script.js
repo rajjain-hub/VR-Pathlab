@@ -646,6 +646,32 @@ if (packageSlider && prevSlide && nextSlide) {
     });
 }
 
+const homePackageSlider = document.getElementById("homePackageSlider");
+const homePrevPackage = document.getElementById("homePrevPackage");
+const homeNextPackage = document.getElementById("homeNextPackage");
+
+if (homePackageSlider && homePrevPackage && homeNextPackage) {
+    function moveHomePackage(direction) {
+        const card = homePackageSlider.querySelector(".vr-package-card");
+        if (!card) return;
+        const styles = window.getComputedStyle(homePackageSlider);
+        const gap = parseFloat(styles.columnGap || styles.gap) || 22;
+        const distance = card.getBoundingClientRect().width + gap;
+        homePackageSlider.scrollBy({
+            left: direction * distance,
+            behavior: "smooth"
+        });
+    }
+
+    homeNextPackage.addEventListener("click", function () {
+        moveHomePackage(1);
+    });
+
+    homePrevPackage.addEventListener("click", function () {
+        moveHomePackage(-1);
+    });
+}
+
 // ========================================
 // POPULAR SEARCHES
 // ========================================

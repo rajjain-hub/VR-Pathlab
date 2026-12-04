@@ -191,36 +191,40 @@
             </a>
         </div>
 
-        <div class="vr-package-list">
+        <div class="vr-package-slider-wrap">
+            <button type="button" class="vr-package-arrow vr-package-prev" id="homePrevPackage" aria-label="Scroll packages left">&#10094;</button>
+            <div class="vr-package-list" id="homePackageSlider">
 
-            <% packages.forEach(function(pkg) { %>
+                <% packages.forEach(function(pkg) { %>
 
-                <article class="vr-package-card">
+                    <article class="vr-package-card">
 
-                    <img
-                        src="/<%= encodeURI(pkg.image_path || 'img/basic.png') %>"
-                        alt="<%= pkg.name %>"
-                        loading="lazy"
-                    >
+                        <img
+                            src="/<%= encodeURI(pkg.image_path || 'img/basic.png') %>"
+                            alt="<%= pkg.name %>"
+                            loading="lazy"
+                        >
 
-                    <div class="vr-package-info">
+                        <div class="vr-package-info">
 
-                        <h3><%= pkg.name %></h3>
+                            <h3><%= pkg.name %></h3>
 
-                        <p><%= pkg.detail || pkg.description %></p>
+                            <p><%= pkg.detail || pkg.description %></p>
 
-                        <strong>₹<%= Number(pkg.price).toLocaleString('en-IN') %></strong>
+                            <strong>₹<%= Number(pkg.price).toLocaleString('en-IN') %></strong>
 
-                        <a href="/test.php#<%= encodeURIComponent(pkg.slug || ('package-' + pkg.id)) %>">
-                            View Details
-                        </a>
+                            <a href="/test.php#<%= encodeURIComponent(pkg.slug || ('package-' + pkg.id)) %>">
+                                View Details
+                            </a>
 
-                    </div>
+                        </div>
 
-                </article>
+                    </article>
 
-            <% }); %>
+                <% }); %>
 
+            </div>
+            <button type="button" class="vr-package-arrow vr-package-next" id="homeNextPackage" aria-label="Scroll packages right">&#10095;</button>
         </div>
 
     </section>

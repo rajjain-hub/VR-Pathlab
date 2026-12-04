@@ -1,5 +1,13 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const dbFilePath = path.join(__dirname, 'db.json');
+const uploadsDir = path.join(__dirname, 'uploads');
 
 let nextUserId = 3;
 let nextPackageId = 9;
@@ -53,6 +61,7 @@ export const store = {
   users: [
     {
       id: 1,
+      firebase_uid: null,
       full_name: 'Aarav Sharma',
       email: 'patient@vrpathlabs.com',
       phone: '9876543210',
@@ -63,6 +72,7 @@ export const store = {
     },
     {
       id: 2,
+      firebase_uid: null,
       full_name: 'VR Admin',
       email: 'admin@vrpathlabs.com',
       phone: '9479723120',
@@ -334,3 +344,96 @@ export const store = {
   },
   nowIso,
 };
+
+const isTestRun =
+  process.env.NODE_ENV === 'test' ||
+  process.execArgv.some((arg) => arg === '--test') ||
+  process.argv.some((arg) => arg.endsWith('.test.js'));
+
+function syncCounters() {
+  const maxId = (arr) => arr.reduce((m, r) => Math.max(m, Number(r?.id || 0)), 0);
+  nextUserId = Math.max(nextUserId, maxId(store.users) + 1);
+  nextPackageId = Math.max(nextPackageId, maxId(store.healthPackages) + 1);
+  nextLabTestId = Math.max(nextLabTestId, maxId(store.labTests) + 1);
+  nextBundleId = Math.max(nextBundleId, maxId(store.categoryBundles) + 1);
+  nextBookingId = Math.max(nextBookingId, maxId(store.bookings) + 1);
+  nextEnquiryId = Math.max(nextEnquiryId, maxId(store.contactEnquiries) + 1);
+  nextReportId = Math.max(nextReportId, maxId(store.labReports) + 1);
+  nextAuditId = Math.max(nextAuditId, maxId(store.adminAuditLogs) + 1);
+  nextOtpId = Math.max(nextOtpId, maxId(store.passwordResetOtps) + 1);
+}
+
+export function saveStore() {
+  if (isTestRun) return;
+  try {
+    const serializable = {
+      users: store.users,
+      healthPackages: store.healthPackages,
+      labTests: store.labTests,
+      categoryBundles: store.categoryBundles,
+      bookings: store.bookings,
+      contactEnquiries: store.contactEnquiries,
+      labReports: store.labReports.map(({ buffer, ...meta }) => meta),
+      adminAuditLogs: store.adminAuditLogs,
+    };
+    const tmpPath = `${dbFilePath}.tmp.${process.pid}`;
+    fs.writeFileSync(tmpPath, JSON.stringify(serializable, null, 2), 'utf8');
+    fs.renameSync(tmpPath, dbFilePath);
+  } catch (err) {
+    console.error('Failed to persist store:', err);
+  }
+}
+
+export function saveReportFile(storageKey, buffer) {
+  if (isTestRun) return;
+  const safeKey = path.basename(String(storageKey || ''));
+  if (!safeKey || !/^[a-zA-Z0-9._-]+$/.test(safeKey)) return;
+  try {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+    fs.writeFileSync(path.join(uploadsDir, safeKey), buffer);
+  } catch (err) {
+    console.error('Failed to write report PDF:', err);
+  }
+}
+
+export function readReportFile(report) {
+  if (!report) return null;
+  if (Buffer.isBuffer(report.buffer)) return report.buffer;
+  if (report.storage_key === 'seed_report_1.pdf') return seedPdfBuffer;
+  const safeKey = path.basename(String(report.storage_key || ''));
+  if (!safeKey || !/^[a-zA-Z0-9._-]+$/.test(safeKey)) return null;
+  try {
+    const filePath = path.join(uploadsDir, safeKey);
+    if (fs.existsSync(filePath)) {
+      const buf = fs.readFileSync(filePath);
+      report.buffer = buf;
+      return buf;
+    }
+  } catch (err) {
+    console.error('Failed to read report PDF:', err);
+  }
+  return null;
+}
+
+if (!isTestRun && fs.existsSync(dbFilePath)) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(dbFilePath, 'utf8'));
+    if (Array.isArray(parsed.users) && parsed.users.length > 0) store.users = parsed.users;
+    if (Array.isArray(parsed.healthPackages) && parsed.healthPackages.length > 0) store.healthPackages = parsed.healthPackages;
+    if (Array.isArray(parsed.labTests) && parsed.labTests.length > 0) store.labTests = parsed.labTests;
+    if (Array.isArray(parsed.categoryBundles) && parsed.categoryBundles.length > 0) store.categoryBundles = parsed.categoryBundles;
+    if (Array.isArray(parsed.bookings)) store.bookings = parsed.bookings;
+    if (Array.isArray(parsed.contactEnquiries)) store.contactEnquiries = parsed.contactEnquiries;
+    if (Array.isArray(parsed.labReports)) {
+      store.labReports = parsed.labReports.map((r) => ({
+        ...r,
+        buffer: r.storage_key === 'seed_report_1.pdf' ? seedPdfBuffer : undefined,
+      }));
+    }
+    if (Array.isArray(parsed.adminAuditLogs)) store.adminAuditLogs = parsed.adminAuditLogs;
+    syncCounters();
+  } catch (err) {
+    console.error('Failed to load persisted store, using seed data:', err);
+  }
+}
+

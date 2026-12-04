@@ -444,15 +444,34 @@ footer a:hover {
 
 .packageslider {
     display: flex;
+    flex-wrap: nowrap;
     gap: 24px;
     overflow-x: auto;
+    overflow-y: hidden;
     scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
     margin-bottom: 40px;
     padding-bottom: 16px;
+    scrollbar-width: thin;
+    scrollbar-color: #103d70 #dce9f6;
+}
+
+.packageslider::-webkit-scrollbar {
+    height: 9px;
+}
+
+.packageslider::-webkit-scrollbar-track {
+    background: #dce9f6;
+    border-radius: 999px;
+}
+
+.packageslider::-webkit-scrollbar-thumb {
+    background: #103d70;
+    border-radius: 999px;
 }
 
 .packageslide {
-    flex: 0 0 25%;
+    flex: 0 0 270px;
     scroll-snap-align: start;
     padding: 10px;
 }
@@ -1817,7 +1836,7 @@ footer a:hover {
     }
 
     .packageslide {
-        flex: 0 0 100%;
+        flex: 0 0 265px;
         padding: 10px;
     }
 
@@ -2319,6 +2338,46 @@ body {
 .logincard .loginseparator,
 .logincard .loginsignup {
     color: #000000;
+}
+
+.logincard .loginseparator {
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.logincard .loginseparator::before,
+.logincard .loginseparator::after {
+    background-color: #d5e3df;
+}
+
+.logincard .logingoogle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 13px 16px;
+    background-color: #ffffff;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.logincard .logingoogle:hover,
+.logincard .logingoogle:focus-visible {
+    background-color: #f1f5f9;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+
+.logincard .logingoogle:disabled {
+    opacity: 0.7;
+    cursor: wait;
 }
 
 .loginfield label {
@@ -3059,18 +3118,79 @@ body:has(.vr-home) {
     text-decoration: underline;
 }
 
+.vr-package-slider-wrap {
+    position: relative;
+}
+
 .vr-package-list {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: nowrap;
     gap: 22px;
-    padding: 5px 0 20px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    padding: 8px 4px 20px;
+    scrollbar-width: thin;
+    scrollbar-color: #103d70 #dce9f6;
+}
+
+.vr-package-list::-webkit-scrollbar {
+    height: 9px;
+}
+
+.vr-package-list::-webkit-scrollbar-track {
+    background: #dce9f6;
+    border-radius: 999px;
+}
+
+.vr-package-list::-webkit-scrollbar-thumb {
+    background: #103d70;
+    border-radius: 999px;
+}
+
+.vr-package-arrow {
+    position: absolute;
+    top: 42%;
+    transform: translateY(-50%);
+    z-index: 5;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid #cbdbe8;
+    background: rgba(255, 255, 255, 0.94);
+    color: #103d70;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(16, 61, 112, 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.vr-package-arrow:hover {
+    background: #103d70;
+    color: #ffffff;
+    border-color: #103d70;
+}
+
+.vr-package-prev {
+    left: -12px;
+}
+
+.vr-package-next {
+    right: -12px;
 }
 
 .vr-package-card {
+    flex: 0 0 290px;
+    scroll-snap-align: start;
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding: 12px;
+    padding: 0;
+    overflow: hidden;
     background: #ffffff;
     border: 1px solid #dce9f6;
     border-radius: 16px;
@@ -3086,11 +3206,12 @@ body:has(.vr-home) {
 .vr-package-card img {
     display: block;
     width: 100%;
-    height: 230px;
-    object-fit: contain;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
     object-position: center;
     background: #f5faff;
-    border-radius: 10px;
+    border-radius: 0;
 }
 
 .vr-package-info {
@@ -3098,7 +3219,7 @@ body:has(.vr-home) {
     flex-direction: column;
     flex: 1;
     min-width: 0;
-    padding: 16px 5px 5px;
+    padding: 20px 22px 22px;
 }
 
 .vr-package-info h3 {
@@ -3312,8 +3433,8 @@ body:has(.vr-home) {
         font-size: 16px;
     }
 
-    .vr-package-list {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    .vr-package-card {
+        flex: 0 0 280px;
     }
 }
 
@@ -3392,13 +3513,17 @@ body:has(.vr-home) {
 }
 
 @media (max-width: 600px) {
-    .vr-package-list {
-        grid-template-columns: 1fr;
-        gap: 18px;
+    .vr-package-card {
+        flex: 0 0 265px;
+    }
+
+    .vr-package-arrow {
+        display: none;
     }
 
     .vr-package-card img {
-        height: 280px;
+        height: auto;
+        aspect-ratio: 1 / 1;
     }
 
     .vr-packages-head {
@@ -3824,4 +3949,90 @@ body:has(.vr-home) {
     .vr-reset-card h1 {
         font-size: 26px;
     }
+}
+
+.vr-workspace-otp-box {
+    margin-top: 14px;
+    padding: 14px;
+    border: 1px dashed #9fc5be;
+    border-radius: 10px;
+    background: #f4faf8;
+    display: grid;
+    gap: 10px;
+}
+
+.vr-workspace-otp-box p {
+    margin: 0;
+    font-size: 13px;
+    color: #2d5550;
+}
+
+.vr-workspace-otp-btn {
+    background: #ffffff;
+    color: #1b5853;
+    border: 1px solid #1b5853;
+}
+
+.vr-workspace-otp-btn:hover {
+    background: #e4f5f1;
+    color: #102b26;
+}
+
+.vr-confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(16, 44, 64, 0.56);
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    z-index: 9999;
+}
+
+.vr-confirm-dialog {
+    background: #fff;
+    color: #173047;
+    border-radius: 14px;
+    padding: 22px;
+    width: min(100%, 440px);
+    box-shadow: 0 20px 44px rgba(10, 28, 42, 0.28);
+    display: grid;
+    gap: 12px;
+}
+
+.vr-confirm-dialog h3 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.vr-confirm-dialog p {
+    margin: 0;
+    color: #4f6777;
+    line-height: 1.5;
+}
+
+.vr-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.vr-confirm-actions button {
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: 0;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.vr-confirm-cancel {
+    background: #eef5f9;
+    color: #173047;
+    border: 1px solid #cbdbe4 !important;
+}
+
+.vr-confirm-proceed {
+    background: #1b5853;
+    color: #fff;
 }

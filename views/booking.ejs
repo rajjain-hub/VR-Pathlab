@@ -461,6 +461,8 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 <script type="application/json" id="booking-price-data"><%- JSON.stringify(bookingPrices) %></script>
+<% } else { %>
+<script type="application/json" id="vr-booking-firestore-sync"><%- JSON.stringify(bookingSuccess) %></script>
 <% } %>
 <%- include('partials/scripts') %>
 

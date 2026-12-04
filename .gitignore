@@ -36,3 +36,10 @@ Thumbs.db
 # Database exports and SQL files
 *.sql
 *.sql.gz
+
+# Node dependencies and local runtime persistence
+/node_modules/
+/data/db.json
+/data/uploads/
+/js/firebase-client.js
+

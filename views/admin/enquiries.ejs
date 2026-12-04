@@ -21,7 +21,7 @@
                                 </select>
                             </label>
                             <label>Reply to customer
-                                <textarea name="admin_reply" rows="4" maxlength="5000" placeholder="Write your reply here..." style="display:block;width:100%;min-width:230px;max-width:420px;box-sizing:border-box;"><%= r.admin_reply || '' %></textarea>
+                                <textarea name="admin_reply" rows="4" maxlength="5000" placeholder="Write your reply here..." style="display:block;width:100%;max-width:420px;box-sizing:border-box;"><%= r.admin_reply || '' %></textarea>
                             </label>
                             <% if (r.replied_at) { %><small>Last replied: <%= r.replied_at %></small><% } %>
                             <button type="submit">Save Status &amp; Reply</button>

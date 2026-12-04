@@ -12,4 +12,19 @@
         <button>Update password</button>
     </form>
 </section>
+<section class="panel" id="vr-workspace-settings">
+    <h2>Google Workspace (Gmail OTP &amp; Google Drive)</h2>
+    <p id="vr-workspace-settings-status" class="muted" style="margin-top:0;">Checking Google Workspace status...</p>
+    <div class="workspace-actions">
+        <button type="button" class="button-secondary" data-workspace-connect>Connect Google Workspace Account</button>
+    </div>
+    <p id="vr-gmail-test-notice" class="notice" hidden></p>
+    <p id="vr-gmail-test-error" class="error" hidden></p>
+    <form id="vr-gmail-test-form" class="form-grid">
+        <label>Test recipient email
+            <input type="email" name="toEmail" id="vr-gmail-test-email" value="<%= admin.email %>" maxlength="254" required>
+        </label>
+        <button type="submit">Send test OTP delivery email</button>
+    </form>
+</section>
 <%- include('partials/footer') %>

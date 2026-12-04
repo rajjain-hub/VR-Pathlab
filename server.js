@@ -3,12 +3,39 @@ import session from 'express-session';
 import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { store } from './data/store.js';
+import { initializeApp as initAdminApp, getApps as getAdminApps, getApp as getAdminApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import { store, saveStore, saveReportFile, readReportFile } from './data/store.js';
+import {
+  VR_DRIVE_FOLDERS,
+  extractBearerToken,
+  resolveServerGmailToken,
+  resolveServerDriveToken,
+  sendOtpEmail,
+  sendGmailRawMessage,
+  getDriveStatus,
+  ensureDriveFolders,
+  uploadPdfToDriveFolder,
+  moveDriveFile,
+  downloadDriveFile,
+  deleteDriveFile,
+} from './lib/google_workspace.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const firebaseConfigPath = path.join(__dirname, 'firebase-applet-config.json');
+const firebaseConfig = fs.existsSync(firebaseConfigPath)
+  ? JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf8'))
+  : null;
+const firebaseAdminApp = firebaseConfig?.projectId
+  ? (getAdminApps().length ? getAdminApp() : initAdminApp({ projectId: firebaseConfig.projectId }))
+  : null;
+const firebaseAdminAuth = firebaseAdminApp ? getAdminAuth(firebaseAdminApp) : null;
+const BOOTSTRAPPED_ADMIN_EMAIL = 'rajj42502@gmail.com';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -19,12 +46,18 @@ app.set('views', path.join(__dirname, 'views'));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   next();
 });
 
 app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 app.use(express.json({ limit: '256kb' }));
+
+function isHttpsRequest(req) {
+  return Boolean(
+    req.secure ||
+    String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() === 'https'
+  );
+}
 
 const sessionSecret = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 app.use(
@@ -36,11 +69,21 @@ app.use(
     cookie: {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production' && process.env.ALLOW_HTTP_COOKIES !== '1' ? 'auto' : false,
+      secure: false,
       maxAge: 2 * 60 * 60 * 1000,
     },
   })
 );
+
+// Use SameSite=None; Secure over HTTPS so cookies work inside cross-site preview iframes and direct tabs
+app.use((req, res, next) => {
+  if (req.session && req.session.cookie) {
+    const isHttps = isHttpsRequest(req);
+    req.session.cookie.sameSite = isHttps ? 'none' : 'lax';
+    req.session.cookie.secure = isHttps;
+  }
+  next();
+});
 
 // Serve only safe public asset directories & static HTML policies
 app.use('/css', express.static(path.join(__dirname, 'css')));
@@ -227,10 +270,13 @@ function getIstNow() {
 
 function regenerateSession(req, updates) {
   return new Promise((resolve, reject) => {
-    const oldData = { ...req.session };
+    const { cookie: _ignoredCookie, ...oldData } = req.session || {};
+    const isHttps = isHttpsRequest(req);
     req.session.regenerate((err) => {
       if (err) return reject(err);
       Object.assign(req.session, oldData, updates);
+      req.session.cookie.sameSite = isHttps ? 'none' : 'lax';
+      req.session.cookie.secure = isHttps;
       req.session.save((saveErr) => (saveErr ? reject(saveErr) : resolve()));
     });
   });
@@ -250,7 +296,7 @@ app.use((req, res, next) => {
 // ---------------- Public Customer Routes ----------------
 
 app.get(['/', '/index.php'], (req, res) => {
-  const packages = store.healthPackages.filter((p) => p.is_active === 1).slice(0, 8);
+  const packages = store.healthPackages.filter((p) => p.is_active === 1).sort((a, b) => a.id - b.id);
   res.render('index', { packages });
 });
 
@@ -404,11 +450,16 @@ app.post(['/booking', '/booking.php'], (req, res) => {
         created_at: now,
         updated_at: now,
       });
+      saveStore();
 
       req.session.booking_last = {
         reference,
         name,
+        phone,
+        type,
         test,
+        address,
+        message,
         total: amount,
         method,
         patients: countNum,
@@ -442,10 +493,13 @@ const contactSubjects = {
 app.get(['/contact', '/contact.php'], (req, res) => {
   const contactCsrf = getOrCreateCsrf(req.session, 'contact_csrf_token');
   const contactSuccess = Boolean(req.session.contact_success);
+  const contactLast = req.session.contact_last || null;
   delete req.session.contact_success;
+  delete req.session.contact_last;
   res.render('contact', {
     contactCsrf,
     contactSuccess,
+    contactLast,
     contactErrors: [],
     contactValues: { fullname: '', phone: '', email: '', enquirytype: '', message: '' },
   });
@@ -501,7 +555,7 @@ app.post(['/contact', '/contact.php'], (req, res) => {
       }
     }
     const now = store.nowIso();
-    store.contactEnquiries.push({
+    const enquiryRecord = {
       id: store.nextIds.enquiry(),
       user_id: customerId,
       full_name: contactValues.fullname,
@@ -514,8 +568,18 @@ app.post(['/contact', '/contact.php'], (req, res) => {
       replied_at: null,
       created_at: now,
       updated_at: now,
-    });
+    };
+    store.contactEnquiries.push(enquiryRecord);
+    saveStore();
     req.session.contact_success = true;
+    req.session.contact_last = {
+      id: enquiryRecord.id,
+      full_name: enquiryRecord.full_name,
+      email: enquiryRecord.email,
+      phone: enquiryRecord.phone,
+      subject: enquiryRecord.subject,
+      message: enquiryRecord.message,
+    };
     req.session.contact_csrf_token = crypto.randomBytes(32).toString('hex');
     return res.redirect(303, '/contact.php?sent=1');
   }
@@ -523,13 +587,97 @@ app.post(['/contact', '/contact.php'], (req, res) => {
   return res.render('contact', {
     contactCsrf,
     contactSuccess: false,
+    contactLast: null,
     contactErrors,
     contactValues,
   });
 });
 
+app.post('/api/auth/firebase-session', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+  if (!firebaseAdminAuth) {
+    return res.status(503).json({ ok: false, error: 'Firebase authentication is not configured.' });
+  }
+  const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken.trim() : '';
+  const targetRole = req.body?.targetRole === 'admin' ? 'admin' : 'customer';
+  if (!idToken || idToken.length > 8192) {
+    return res.status(400).json({ ok: false, error: 'Missing Firebase ID token.' });
+  }
+
+  try {
+    const decoded = await firebaseAdminAuth.verifyIdToken(idToken);
+    const email = String(decoded.email || '').trim().toLowerCase();
+    if (!email || decoded.email_verified !== true) {
+      return res.status(403).json({ ok: false, error: 'A verified email address is required.' });
+    }
+
+    let user = store.users.find((u) => (u.firebase_uid && u.firebase_uid === decoded.uid) || u.email === email);
+    const isBootstrappedAdmin = email === BOOTSTRAPPED_ADMIN_EMAIL;
+
+    if (targetRole === 'admin') {
+      const hasAdminAccess = isBootstrappedAdmin
+        ? !user || user.is_active === 1
+        : Boolean(user && user.role === 'admin' && user.is_active === 1);
+      if (!hasAdminAccess) {
+        return res.status(403).json({ ok: false, error: 'Administrator access is not granted for this Google account.' });
+      }
+    }
+
+    if (!user) {
+      const displayName = String(decoded.name || email.split('@')[0] || 'VR User').trim().slice(0, 120);
+      user = {
+        id: store.nextIds.user(),
+        firebase_uid: decoded.uid,
+        full_name: displayName.length >= 2 ? displayName : 'VR User',
+        email,
+        phone: null,
+        password_hash: '',
+        role: isBootstrappedAdmin ? 'admin' : 'customer',
+        is_active: 1,
+        created_at: store.nowIso(),
+      };
+      store.users.push(user);
+      saveStore();
+    } else {
+      if (user.is_active !== 1) {
+        return res.status(403).json({ ok: false, error: 'This account has been deactivated.' });
+      }
+      let dirty = false;
+      if (!user.firebase_uid) {
+        user.firebase_uid = decoded.uid;
+        dirty = true;
+      }
+      if (isBootstrappedAdmin && user.role !== 'admin') {
+        user.role = 'admin';
+        dirty = true;
+      }
+      if (dirty) saveStore();
+    }
+
+    await regenerateSession(req, {
+      user_id: user.id,
+      user_name: user.full_name,
+      user_email: user.email,
+      user_role: user.role,
+    });
+
+    const redirectUrl = targetRole === 'admin' && user.role === 'admin' ? '/admin/index.php' : '/index.php';
+    return res.json({ ok: true, role: user.role, redirectUrl });
+  } catch (err) {
+    const code = String(err?.code || '');
+    console.error('firebase-session error:', code || err?.message || err);
+    if (code.startsWith('auth/')) {
+      return res.status(401).json({ ok: false, error: 'Invalid or expired Firebase ID token.' });
+    }
+    return res.status(500).json({ ok: false, error: 'Server session error while signing in.' });
+  }
+});
+
 app.get(['/login', '/login.php'], (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+  if (res.locals.currentUser) {
+    return res.redirect(302, '/index.php');
+  }
   const loginCsrf = getOrCreateCsrf(req.session, 'login_csrf');
   res.render('login', { loginCsrf, loginError: '', loginEmail: '' });
 });
@@ -625,6 +773,7 @@ app.post(['/signup', '/signup.php'], (req, res) => {
       } else {
         store.users.push({
           id: store.nextIds.user(),
+          firebase_uid: null,
           full_name: name,
           email: normalizedEmail,
           phone: null,
@@ -633,6 +782,7 @@ app.post(['/signup', '/signup.php'], (req, res) => {
           is_active: 1,
           created_at: store.nowIso(),
         });
+        saveStore();
         req.session.signup_csrf = crypto.randomBytes(32).toString('hex');
         return res.render('signup', {
           signupCsrf: req.session.signup_csrf,
@@ -649,8 +799,9 @@ app.post(['/signup', '/signup.php'], (req, res) => {
 });
 
 app.get(['/logout', '/logout.php'], (req, res) => {
+  const isHttps = isHttpsRequest(req);
   req.session.destroy(() => {
-    res.clearCookie('vr_pathlabs_sid');
+    res.clearCookie('vr_pathlabs_sid', { path: '/', httpOnly: true, sameSite: isHttps ? 'none' : 'lax', secure: isHttps });
     res.redirect(303, '/index.php');
   });
 });
@@ -660,8 +811,9 @@ app.get(['/forgot-password', '/forgot-password.php'], (req, res) => {
   delete req.session.otp_stage;
   delete req.session.otp_email;
   delete req.session.otp_verified_token;
+  delete req.session.otp_preview_code;
   const otpCsrf = getOrCreateCsrf(req.session, 'otp_csrf');
-  res.render('forgot-password', { stage: 'email', error: '', notice: '', otpCsrf });
+  res.render('forgot-password', { stage: 'email', error: '', notice: '', previewOtpCode: '', otpCsrf });
 });
 
 app.post(['/forgot-password', '/forgot-password.php'], async (req, res) => {
@@ -672,6 +824,7 @@ app.post(['/forgot-password', '/forgot-password.php'], async (req, res) => {
   const token = String(req.body.csrf_token || '');
   let error = '';
   let notice = '';
+  const isDevPreview = process.env.NODE_ENV !== 'production';
 
   if (!verifyCsrf(otpCsrf, token)) {
     error = 'Session expired. Refresh the page and try again.';
@@ -684,6 +837,7 @@ app.post(['/forgot-password', '/forgot-password.php'], async (req, res) => {
     } else {
       req.session.otp_last_send = Date.now();
       delete req.session.otp_verified_token;
+      delete req.session.otp_preview_code;
       req.session.otp_email = email;
       req.session.otp_stage = stage = 'verify';
 
@@ -708,6 +862,19 @@ app.post(['/forgot-password', '/forgot-password.php'], async (req, res) => {
             expires_at_ms: Date.now() + 5 * 60 * 1000,
             created_at_ms: Date.now(),
           });
+
+          let emailDelivered = false;
+          try {
+            const mailResult = await sendOtpEmail({ toEmail: user.email, otpCode: code });
+            emailDelivered = Boolean(mailResult?.sent);
+          } catch (mailErr) {
+            console.error('OTP email delivery failed:', mailErr?.message || mailErr);
+          }
+          if (emailDelivered) {
+            delete req.session.otp_preview_code;
+          } else if (isDevPreview) {
+            req.session.otp_preview_code = code;
+          }
         }
       }
       notice = 'If this email has an active account, an OTP has been sent. Check inbox and spam.';
@@ -732,6 +899,7 @@ app.post(['/forgot-password', '/forgot-password.php'], async (req, res) => {
           const proof = crypto.randomBytes(32).toString('hex');
           otpRow.verified_at_ms = Date.now();
           otpRow.verified_token_hash = crypto.createHash('sha256').update(proof).digest('hex');
+          delete req.session.otp_preview_code;
           await regenerateSession(req, {
             otp_verified_token: proof,
             otp_stage: 'reset',
@@ -777,9 +945,11 @@ app.post(['/forgot-password', '/forgot-password.php'], async (req, res) => {
         for (const o of store.passwordResetOtps) {
           if (o.user_id === user.id && !o.used_at_ms) o.used_at_ms = Date.now();
         }
+        saveStore();
         await regenerateSession(req, {
           otp_verified_token: undefined,
           otp_email: undefined,
+          otp_preview_code: undefined,
           otp_stage: 'done',
         });
         stage = 'done';
@@ -813,6 +983,19 @@ app.post(['/forgot-password', '/forgot-password.php'], async (req, res) => {
           expires_at_ms: Date.now() + 5 * 60 * 1000,
           created_at_ms: Date.now(),
         });
+
+        let emailDelivered = false;
+        try {
+          const mailResult = await sendOtpEmail({ toEmail: user.email, otpCode: code });
+          emailDelivered = Boolean(mailResult?.sent);
+        } catch (mailErr) {
+          console.error('OTP email resend failed:', mailErr?.message || mailErr);
+        }
+        if (emailDelivered) {
+          delete req.session.otp_preview_code;
+        } else if (isDevPreview) {
+          req.session.otp_preview_code = code;
+        }
       }
       notice = 'If this email has an active account, a new OTP has been sent.';
     }
@@ -820,7 +1003,76 @@ app.post(['/forgot-password', '/forgot-password.php'], async (req, res) => {
     error = 'Invalid step. Start again.';
   }
 
-  return res.render('forgot-password', { stage, error, notice, otpCsrf });
+  return res.render('forgot-password', {
+    stage,
+    error,
+    notice,
+    previewOtpCode: stage === 'verify' && isDevPreview ? String(req.session.otp_preview_code || '') : '',
+    otpCsrf,
+  });
+});
+
+app.post('/api/workspace/gmail/send-otp', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+  const csrfHeader = String(req.headers['x-csrf-token'] || req.body?.csrf_token || '');
+  if (!verifyCsrf(req.session?.otp_csrf, csrfHeader)) {
+    return res.status(419).json({ ok: false, error: 'Session expired. Reload the page and try again.' });
+  }
+  if (req.session?.otp_stage !== 'verify' || !req.session?.otp_email) {
+    return res.status(400).json({ ok: false, error: 'Start a password reset first to request an OTP email.' });
+  }
+  if (req.session.otp_workspace_last_send && Date.now() - req.session.otp_workspace_last_send < 60000) {
+    const wait = Math.ceil((60000 - (Date.now() - req.session.otp_workspace_last_send)) / 1000);
+    return res.status(429).json({ ok: false, error: `Please wait ${wait} seconds before sending another Gmail OTP.` });
+  }
+
+  const bearer = extractBearerToken(req);
+  let token = '';
+  try {
+    token = await resolveServerGmailToken(bearer);
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err instanceof Error ? err.message : 'Unable to obtain Gmail token.' });
+  }
+  if (!token) {
+    return res.status(401).json({ ok: false, error: 'Connect your Google account with Gmail permission first.' });
+  }
+
+  const email = String(req.session.otp_email).trim().toLowerCase();
+  const user = store.users.find((u) => u.email === email && u.role === 'customer' && u.is_active === 1);
+  req.session.otp_workspace_last_send = Date.now();
+
+  if (user) {
+    const code = String(crypto.randomInt(100000, 1000000));
+    for (const o of store.passwordResetOtps) {
+      if (o.user_id === user.id && !o.used_at_ms) o.used_at_ms = Date.now();
+    }
+    store.passwordResetOtps.push({
+      id: store.nextIds.otp(),
+      user_id: user.id,
+      otp_hash: bcrypt.hashSync(code, 10),
+      attempts: 0,
+      verified_at_ms: null,
+      verified_token_hash: null,
+      used_at_ms: null,
+      expires_at_ms: Date.now() + 5 * 60 * 1000,
+      created_at_ms: Date.now(),
+    });
+    try {
+      await sendOtpEmail({ toEmail: user.email, otpCode: code, bearerToken: bearer || token });
+      delete req.session.otp_preview_code;
+    } catch (mailErr) {
+      console.error('Workspace Gmail OTP error:', mailErr?.message || mailErr);
+      return res.status(502).json({
+        ok: false,
+        error: mailErr instanceof Error ? mailErr.message : 'Gmail API delivery failed.',
+      });
+    }
+  }
+
+  return res.json({
+    ok: true,
+    message: 'If this email has an active customer account, a fresh verification code has been sent via Gmail.',
+  });
 });
 
 app.get(['/mybookings', '/mybookings.php'], (req, res) => {
@@ -885,11 +1137,12 @@ app.get('/report-download.php', (req, res) => {
   const report = store.labReports.find((r) => r.id === reportId);
   const booking = report ? store.bookings.find((b) => b.id === report.booking_id && b.user_id === userId) : null;
 
-  if (!user || !report || !booking || !isReportVisibleToCustomer(report)) {
+  const buffer = readReportFile(report);
+  if (!user || !report || !booking || !buffer || !isReportVisibleToCustomer(report)) {
     return res.status(404).send('Report not found');
   }
 
-  const actualHash = crypto.createHash('sha256').update(report.buffer).digest('hex');
+  const actualHash = crypto.createHash('sha256').update(buffer).digest('hex');
   if (actualHash !== report.sha256_hash) {
     return res.status(503).send('Report integrity check failed');
   }
@@ -897,8 +1150,8 @@ app.get('/report-download.php', (req, res) => {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Security-Policy', 'sandbox');
   res.setHeader('Content-Disposition', `attachment; filename="report-${report.id}.pdf"`);
-  res.setHeader('Content-Length', report.buffer.length);
-  return res.send(report.buffer);
+  res.setHeader('Content-Length', buffer.length);
+  return res.send(buffer);
 });
 
 // ---------------- Admin Routes ----------------
@@ -918,6 +1171,21 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+function requireAdminApi(req, res, next) {
+  res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+  const userId = Number(req.session?.user_id || 0);
+  if (userId < 1) {
+    return res.status(401).json({ ok: false, error: 'Administrator sign-in required.' });
+  }
+  const admin = store.users.find((u) => u.id === userId && u.role === 'admin' && u.is_active === 1);
+  if (!admin) {
+    return res.status(403).json({ ok: false, error: 'Administrator access required.' });
+  }
+  req.admin = admin;
+  req.adminCsrf = getOrCreateCsrf(req.session, 'admin_csrf');
+  return next();
+}
+
 function addAudit(adminId, action, entityType, entityId = null) {
   store.adminAuditLogs.push({
     id: store.nextIds.audit(),
@@ -927,10 +1195,14 @@ function addAudit(adminId, action, entityType, entityId = null) {
     entity_id: entityId || null,
     created_at: store.nowIso(),
   });
+  saveStore();
 }
 
 app.get(['/admin/login', '/admin/login.php'], (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+  if (res.locals.currentUser && res.locals.currentUser.role === 'admin') {
+    return res.redirect(302, '/admin/index.php');
+  }
   const csrfToken = getOrCreateCsrf(req.session, 'admin_csrf');
   res.render('admin/login', { error: '', csrfToken });
 });
@@ -939,7 +1211,10 @@ app.post(['/admin/login', '/admin/login.php'], async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private, max-age=0');
   const csrfToken = getOrCreateCsrf(req.session, 'admin_csrf');
   if (!verifyCsrf(csrfToken, String(req.body.csrf || ''))) {
-    return res.status(419).send('Invalid form token. Reload and try again.');
+    return res.status(419).render('admin/login', {
+      error: 'Session token expired. Please submit again.',
+      csrfToken,
+    });
   }
 
   const email = String(req.body.email || '').trim().toLowerCase();
@@ -1279,68 +1554,144 @@ const upload = multer({
 });
 
 app.get('/admin/report-upload.php', requireAdmin, (req, res) => {
-  res.render('admin/report-upload', { error: '' });
+  const bookingsList = [...store.bookings].sort((a, b) => b.id - a.id).slice(0, 200);
+  res.render('admin/report-upload', { error: '', bookingsList });
 });
 
 app.post('/admin/report-upload.php', requireAdmin, (req, res) => {
-  upload.single('report')(req, res, (uploadErr) => {
+  const bookingsList = [...store.bookings].sort((a, b) => b.id - a.id).slice(0, 200);
+  upload.single('report')(req, res, async (uploadErr) => {
+    const isAjax = req.headers['x-requested-with'] === 'VRPathlabsAdmin';
+    const fail = (status, msg) =>
+      isAjax ? res.status(status).json({ ok: false, error: msg }) : res.status(status).render('admin/report-upload', { error: msg, bookingsList });
+
     if (uploadErr) {
-      return res.render('admin/report-upload', { error: 'Upload a PDF of 4 MB or less.' });
+      return fail(400, 'Upload a PDF of 4 MB or less.');
     }
-    if (!verifyCsrf(res.locals.csrfToken, String(req.body.csrf || ''))) {
-      return res.status(419).send('Invalid form token. Reload and try again.');
+    if (!verifyCsrf(res.locals.csrfToken, String(req.body.csrf || req.headers['x-csrf-token'] || ''))) {
+      return isAjax
+        ? res.status(419).json({ ok: false, error: 'Invalid form token. Reload and try again.' })
+        : res.status(419).send('Invalid form token. Reload and try again.');
     }
 
     const bookingId = Number(req.body.booking_id || 0);
     const file = req.file;
     const booking = Number.isInteger(bookingId) && bookingId > 0 ? store.bookings.find((b) => b.id === bookingId) : null;
-    let error = '';
 
     if (!booking) {
-      error = 'Booking not found.';
-    } else if (!file || file.size < 1 || file.size > 4 * 1024 * 1024) {
-      error = 'Upload a PDF of 4 MB or less.';
-    } else if (file.mimetype !== 'application/pdf' || !file.buffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
-      error = 'Only valid PDF files are accepted.';
-    } else {
-      const sha256Hash = crypto.createHash('sha256').update(file.buffer).digest('hex');
-      const duplicate = store.labReports.find((r) => r.booking_id === bookingId && r.sha256_hash === sha256Hash);
-      if (duplicate) {
-        error = 'This exact report has already been uploaded for this booking.';
-      } else {
-        const key = crypto.randomBytes(24).toString('hex') + '.pdf';
-        const safeName = path.basename(String(file.originalname || 'report.pdf').replace(/\\/g, '/')).slice(0, 255);
-        const newId = store.nextIds.report();
-        store.labReports.push({
-          id: newId,
-          booking_id: bookingId,
-          uploaded_by: req.admin.id,
-          original_filename: safeName,
-          storage_key: key,
-          mime_type: 'application/pdf',
-          file_size_bytes: file.buffer.length,
-          sha256_hash: sha256Hash,
-          buffer: file.buffer,
-          created_at: store.nowIso(),
-        });
-        addAudit(req.admin.id, 'report_uploaded', 'report', newId);
-        req.session.admin_flash = 'Report uploaded.';
-        return res.redirect(303, '/admin/reports.php');
+      return fail(404, 'Booking not found.');
+    }
+    if (!file || file.size < 1 || file.size > 4 * 1024 * 1024) {
+      return fail(400, 'Upload a PDF of 4 MB or less.');
+    }
+    if (file.mimetype !== 'application/pdf' || !file.buffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+      return fail(422, 'Only valid PDF files are accepted.');
+    }
+
+    const sha256Hash = crypto.createHash('sha256').update(file.buffer).digest('hex');
+    const duplicate = store.labReports.find((r) => r.booking_id === bookingId && r.sha256_hash === sha256Hash);
+    if (duplicate) {
+      return fail(409, 'This exact report has already been uploaded for this booking.');
+    }
+
+    const key = crypto.randomBytes(24).toString('hex') + '.pdf';
+    const safeName = path.basename(String(file.originalname || 'report.pdf').replace(/\\/g, '/')).slice(0, 255);
+    const newId = store.nextIds.report();
+
+    const wantDriveSync = String(req.body.sync_to_drive || '') === '1' || Boolean(process.env.GOOGLE_REFRESH_TOKEN);
+    const bearer = extractBearerToken(req);
+    let driveToken = '';
+    let driveFileId = null;
+    let driveBackupFileId = null;
+    let driveFolder = null;
+
+    if (wantDriveSync) {
+      try {
+        driveToken = await resolveServerDriveToken(bearer);
+        if (!driveToken && String(req.body.sync_to_drive || '') === '1') {
+          return fail(401, 'Connect Google Drive before uploading with Google Drive sync enabled.');
+        }
+        if (driveToken) {
+          const folders = await ensureDriveFolders(driveToken);
+          const driveFilename = `${booking.booking_reference}_${safeName}`;
+          const uploadedPrimary = await uploadPdfToDriveFolder({
+            accessToken: driveToken,
+            folderId: folders.labReports.id,
+            filename: driveFilename,
+            buffer: file.buffer,
+            description: `VR Pathlabs Report #${newId} for ${booking.booking_reference}`,
+          });
+          driveFileId = uploadedPrimary.id;
+          const uploadedBackup = await uploadPdfToDriveFolder({
+            accessToken: driveToken,
+            folderId: folders.backup.id,
+            filename: driveFilename,
+            buffer: file.buffer,
+            description: `VR Pathlabs Backup Copy #${newId} for ${booking.booking_reference}`,
+          });
+          driveBackupFileId = uploadedBackup.id;
+          driveFolder = VR_DRIVE_FOLDERS.LAB_REPORTS;
+        }
+      } catch (driveErr) {
+        if (driveToken && driveFileId) await deleteDriveFile({ accessToken: driveToken, fileId: driveFileId });
+        if (driveToken && driveBackupFileId) await deleteDriveFile({ accessToken: driveToken, fileId: driveBackupFileId });
+        return fail(502, driveErr instanceof Error ? driveErr.message : 'Google Drive upload failed.');
       }
     }
 
-    return res.render('admin/report-upload', { error });
+    try {
+      saveReportFile(key, file.buffer);
+      store.labReports.push({
+        id: newId,
+        booking_id: bookingId,
+        uploaded_by: req.admin.id,
+        original_filename: safeName,
+        storage_key: key,
+        mime_type: 'application/pdf',
+        file_size_bytes: file.buffer.length,
+        sha256_hash: sha256Hash,
+        drive_file_id: driveFileId,
+        drive_backup_file_id: driveBackupFileId,
+        drive_folder: driveFolder,
+        buffer: file.buffer,
+        created_at: store.nowIso(),
+      });
+      addAudit(req.admin.id, driveFileId ? 'report_uploaded_and_synced' : 'report_uploaded', 'report', newId);
+    } catch (persistErr) {
+      if (driveToken && driveFileId) await deleteDriveFile({ accessToken: driveToken, fileId: driveFileId });
+      if (driveToken && driveBackupFileId) await deleteDriveFile({ accessToken: driveToken, fileId: driveBackupFileId });
+      return fail(500, 'Could not save uploaded report.');
+    }
+
+    req.session.admin_flash = driveFileId
+      ? 'Report uploaded and synced privately to Google Drive (Lab Reports & Backup).'
+      : 'Report uploaded.';
+    if (isAjax) {
+      return res.json({ ok: true, redirectUrl: '/admin/reports.php', driveSynced: Boolean(driveFileId) });
+    }
+    return res.redirect(303, '/admin/reports.php');
   });
 });
 
-app.get('/admin/report-download.php', requireAdmin, (req, res) => {
+app.get('/admin/report-download.php', requireAdmin, async (req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   const id = Number(req.query.id || 0);
   const preview = req.query.preview === '1';
   const report = Number.isInteger(id) && id > 0 ? store.labReports.find((r) => r.id === id) : null;
-  if (!report) return res.status(404).send('Report not found');
+  let buffer = readReportFile(report);
+  if (!buffer && report && report.drive_file_id) {
+    try {
+      const driveToken = await resolveServerDriveToken(extractBearerToken(req));
+      if (driveToken) {
+        buffer = await downloadDriveFile({ accessToken: driveToken, fileId: report.drive_file_id });
+      }
+    } catch (err) {
+      console.error('Drive fallback download error:', err?.message || err);
+    }
+  }
+  if (!report || !buffer) return res.status(404).send('Report not found');
 
-  const actualHash = crypto.createHash('sha256').update(report.buffer).digest('hex');
+  const actualHash = crypto.createHash('sha256').update(buffer).digest('hex');
   if (actualHash !== report.sha256_hash) {
     return res.status(503).send('Report integrity check failed');
   }
@@ -1348,8 +1699,210 @@ app.get('/admin/report-download.php', requireAdmin, (req, res) => {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Security-Policy', 'sandbox');
   res.setHeader('Content-Disposition', `${preview ? 'inline' : 'attachment'}; filename="report-${report.id}.pdf"`);
-  res.setHeader('Content-Length', report.buffer.length);
-  return res.send(report.buffer);
+  res.setHeader('Content-Length', buffer.length);
+  return res.send(buffer);
+});
+
+app.get('/api/workspace/drive/status', requireAdminApi, async (req, res) => {
+  const bearer = extractBearerToken(req);
+  const serverConfigured = Boolean(
+    process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN
+  );
+  const serverGmailConfigured = Boolean(
+    (process.env.GMAIL_CLIENT_ID || process.env.GOOGLE_CLIENT_ID) &&
+      (process.env.GMAIL_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET) &&
+      (process.env.GMAIL_REFRESH_TOKEN || process.env.GOOGLE_REFRESH_TOKEN)
+  );
+  const senderEmail = process.env.GMAIL_SENDER_EMAIL || 'vrpathlabs.official@gmail.com';
+  try {
+    const token = await resolveServerDriveToken(bearer);
+    if (!token) {
+      return res.json({
+        ok: true,
+        connected: false,
+        serverConfigured,
+        serverGmailConfigured,
+        senderEmail,
+        folders: {},
+      });
+    }
+    const status = await getDriveStatus(token);
+    return res.json({
+      ok: true,
+      ...status,
+      serverConfigured,
+      serverGmailConfigured,
+      senderEmail,
+    });
+  } catch (err) {
+    return res.json({
+      ok: true,
+      connected: false,
+      serverConfigured,
+      serverGmailConfigured,
+      senderEmail,
+      folders: {},
+      error: err instanceof Error ? err.message : 'Unable to check Google Drive status.',
+    });
+  }
+});
+
+app.post('/api/workspace/drive/init-folders', requireAdminApi, async (req, res) => {
+  const csrf = String(req.headers['x-csrf-token'] || req.body?.csrf || '');
+  if (!verifyCsrf(req.adminCsrf, csrf)) {
+    return res.status(419).json({ ok: false, error: 'Session expired. Reload and try again.' });
+  }
+  const bearer = extractBearerToken(req);
+  try {
+    const token = await resolveServerDriveToken(bearer);
+    if (!token) {
+      return res.status(401).json({ ok: false, error: 'Connect Google Drive first.' });
+    }
+    const folders = await ensureDriveFolders(token);
+    addAudit(req.admin.id, 'drive_folders_initialized', 'drive', req.admin.id);
+    return res.json({ ok: true, folders });
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err instanceof Error ? err.message : 'Folder setup failed.' });
+  }
+});
+
+app.post('/api/workspace/drive/sync-report', requireAdminApi, async (req, res) => {
+  const csrf = String(req.headers['x-csrf-token'] || req.body?.csrf || '');
+  if (!verifyCsrf(req.adminCsrf, csrf)) {
+    return res.status(419).json({ ok: false, error: 'Session expired. Reload and try again.' });
+  }
+  const reportId = Number(req.body?.reportId || 0);
+  const report = Number.isInteger(reportId) && reportId > 0 ? store.labReports.find((r) => r.id === reportId) : null;
+  if (!report) return res.status(404).json({ ok: false, error: 'Report not found.' });
+
+  const buffer = readReportFile(report);
+  if (!buffer) return res.status(404).json({ ok: false, error: 'Local PDF file is unavailable.' });
+  const actualHash = crypto.createHash('sha256').update(buffer).digest('hex');
+  if (actualHash !== report.sha256_hash) {
+    return res.status(503).json({ ok: false, error: 'Report integrity check failed.' });
+  }
+
+  const bearer = extractBearerToken(req);
+  try {
+    const token = await resolveServerDriveToken(bearer);
+    if (!token) {
+      return res.status(401).json({ ok: false, error: 'Connect Google Drive first.' });
+    }
+    const folders = await ensureDriveFolders(token);
+    const booking = store.bookings.find((b) => b.id === report.booking_id);
+    const driveFilename = `${booking?.booking_reference || `REPORT-${report.id}`}_${report.original_filename}`;
+    const visible = isReportVisibleToCustomer(report);
+    const targetFolder = visible ? folders.labReports : folders.archivedReports;
+    const targetLabel = visible ? VR_DRIVE_FOLDERS.LAB_REPORTS : VR_DRIVE_FOLDERS.ARCHIVED_REPORTS;
+
+    if (!report.drive_file_id) {
+      const primary = await uploadPdfToDriveFolder({
+        accessToken: token,
+        folderId: targetFolder.id,
+        filename: driveFilename,
+        buffer,
+        description: `VR Pathlabs Report #${report.id}`,
+      });
+      report.drive_file_id = primary.id;
+      report.drive_folder = targetLabel;
+    }
+    if (!report.drive_backup_file_id) {
+      const backup = await uploadPdfToDriveFolder({
+        accessToken: token,
+        folderId: folders.backup.id,
+        filename: driveFilename,
+        buffer,
+        description: `VR Pathlabs Backup #${report.id}`,
+      });
+      report.drive_backup_file_id = backup.id;
+    }
+    saveStore();
+    addAudit(req.admin.id, 'report_synced_to_drive', 'report', report.id);
+    return res.json({
+      ok: true,
+      reportId: report.id,
+      drive_file_id: report.drive_file_id,
+      drive_backup_file_id: report.drive_backup_file_id,
+      drive_folder: report.drive_folder,
+    });
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err instanceof Error ? err.message : 'Report sync failed.' });
+  }
+});
+
+app.post('/api/workspace/drive/archive-expired', requireAdminApi, async (req, res) => {
+  const csrf = String(req.headers['x-csrf-token'] || req.body?.csrf || '');
+  if (!verifyCsrf(req.adminCsrf, csrf)) {
+    return res.status(419).json({ ok: false, error: 'Session expired. Reload and try again.' });
+  }
+  const bearer = extractBearerToken(req);
+  try {
+    const token = await resolveServerDriveToken(bearer);
+    if (!token) {
+      return res.status(401).json({ ok: false, error: 'Connect Google Drive first.' });
+    }
+    const folders = await ensureDriveFolders(token);
+    let movedCount = 0;
+    for (const report of store.labReports) {
+      if (
+        !isReportVisibleToCustomer(report) &&
+        report.drive_file_id &&
+        report.drive_folder !== VR_DRIVE_FOLDERS.ARCHIVED_REPORTS
+      ) {
+        await moveDriveFile({
+          accessToken: token,
+          fileId: report.drive_file_id,
+          addParentId: folders.archivedReports.id,
+          removeParentId: folders.labReports.id,
+        });
+        report.drive_folder = VR_DRIVE_FOLDERS.ARCHIVED_REPORTS;
+        movedCount += 1;
+      }
+    }
+    saveStore();
+    addAudit(req.admin.id, 'drive_expired_reports_archived', 'drive', movedCount);
+    return res.json({ ok: true, movedCount });
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err instanceof Error ? err.message : 'Archiving expired reports failed.' });
+  }
+});
+
+app.post('/api/workspace/gmail/send-test', requireAdminApi, async (req, res) => {
+  const csrf = String(req.headers['x-csrf-token'] || req.body?.csrf || '');
+  if (!verifyCsrf(req.adminCsrf, csrf)) {
+    return res.status(419).json({ ok: false, error: 'Session expired. Reload and try again.' });
+  }
+  const toEmail = String(req.body?.toEmail || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail) || toEmail.length > 254) {
+    return res.status(422).json({ ok: false, error: 'Enter a valid recipient email address.' });
+  }
+  const bearer = extractBearerToken(req);
+  try {
+    const token = await resolveServerGmailToken(bearer);
+    if (!token) {
+      return res.status(401).json({ ok: false, error: 'Connect Google Workspace with Gmail permission first.' });
+    }
+    const sender = process.env.GMAIL_SENDER_EMAIL || 'vrpathlabs.official@gmail.com';
+    const result = await sendGmailRawMessage({
+      accessToken: token,
+      fromEmail: sender,
+      toEmail,
+      subject: 'VR Pathlabs - Gmail API Connectivity Test',
+      textBody: [
+        'Hello,',
+        '',
+        'This is an administrator connectivity verification email from VR Pathlabs.',
+        'Gmail API OTP delivery is connected and ready.',
+        '',
+        'Regards,',
+        'VR Pathlabs Team',
+      ].join('\n'),
+    });
+    addAudit(req.admin.id, 'gmail_test_sent', 'settings', req.admin.id);
+    return res.json({ ok: true, messageId: result.id || null });
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err instanceof Error ? err.message : 'Gmail test delivery failed.' });
+  }
 });
 
 app.get('/admin/audit-logs.php', requireAdmin, (req, res) => {
@@ -1404,8 +1957,9 @@ app.post('/admin/logout.php', requireAdmin, (req, res) => {
   if (!verifyCsrf(res.locals.csrfToken, String(req.body.csrf || ''))) {
     return res.status(419).send('Invalid form token. Reload and try again.');
   }
+  const isHttps = isHttpsRequest(req);
   req.session.destroy(() => {
-    res.clearCookie('vr_pathlabs_sid');
+    res.clearCookie('vr_pathlabs_sid', { path: '/', httpOnly: true, sameSite: isHttps ? 'none' : 'lax', secure: isHttps });
     res.redirect(303, '/admin/login.php');
   });
 });

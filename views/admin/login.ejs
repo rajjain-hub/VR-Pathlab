@@ -14,11 +14,16 @@
         <% if (error) { %>
             <p class="error"><%= error %></p>
         <% } %>
+        <p id="firebase-auth-error" class="error" hidden></p>
         <input type="hidden" name="csrf" value="<%= csrfToken %>">
         <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
         <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
         <button type="submit">Sign in</button>
+        <button type="button" class="admin-google-btn" data-firebase-google="admin">
+            <span class="vr-google-label">Sign in with Google</span>
+        </button>
         <a href="/index.php">Back to website</a>
     </form>
+    <script type="module" src="/js/firebase-client.js"></script>
 </body>
 </html>

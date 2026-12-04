@@ -8,6 +8,12 @@ import {
   parsePackageTestGroups,
 } from '../server.js';
 import { store } from '../data/store.js';
+import {
+  buildRawEmail,
+  sanitizeHeader,
+  isSafeDriveId,
+  VR_DRIVE_FOLDERS,
+} from '../lib/google_workspace.js';
 
 function extractCookie(setCookieHeader, existingCookie = '') {
   if (!setCookieHeader) return existingCookie;
@@ -146,7 +152,94 @@ test('Public pages, customer/admin auth, booking, enquiry, and report access con
 
     assert.equal(store.healthPackages.length >= 8, true);
     assert.equal(store.labTests.length >= 20, true);
+
+    // Public footer and login do not expose Admin Panel links; Admin dashboard renders responsive nav toggle
+    const homeHtml = await (await fetch(`${baseUrl}/index.php`)).text();
+    assert.doesNotMatch(homeHtml, /href="\/admin\/login\.php"/);
+    assert.match(homeHtml, /id="homePackageSlider"/);
+    assert.match(homeHtml, /Senior Citizen Health Checkup/);
+
+    // HTTPS proxy requests get SameSite=None; Secure so iframe login cookies persist
+    const httpsLoginPage = await fetch(`${baseUrl}/admin/login.php`, {
+      headers: { 'X-Forwarded-Proto': 'https' },
+    });
+    const httpsSetCookie = httpsLoginPage.headers.get('set-cookie') || '';
+    assert.match(httpsSetCookie, /SameSite=None/i);
+    assert.match(httpsSetCookie, /;\s*Secure/i);
+
+    const loginHtml = await (await fetch(`${baseUrl}/login.php`)).text();
+    assert.doesNotMatch(loginHtml, /Staff member\?/);
+
+    const adminDashHtml = await (await fetch(`${baseUrl}/admin/index.php`, { headers: { Cookie: adminCookie } })).text();
+    assert.match(adminDashHtml, /id="admin-nav-toggle"/);
+
+    const uploadPageHtml = await (await fetch(`${baseUrl}/admin/report-upload.php`, { headers: { Cookie: adminCookie } })).text();
+    assert.match(uploadPageHtml, /<select name="booking_id" required>/);
+    assert.match(uploadPageHtml, /VR1000000000000001/);
+
+    // Firebase Auth session endpoint rejects missing / invalid tokens
+    const missingTokenRes = await fetch(`${baseUrl}/api/auth/firebase-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(missingTokenRes.status, 400);
+
+    const invalidTokenRes = await fetch(`${baseUrl}/api/auth/firebase-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: 'not-a-valid-firebase-jwt', targetRole: 'customer' }),
+    });
+    assert.equal(invalidTokenRes.status, 401);
+
+    // Workspace API routes enforce admin authentication & CSRF
+    assert.equal((await fetch(`${baseUrl}/api/workspace/drive/status`)).status, 401);
+    assert.equal((await fetch(`${baseUrl}/api/workspace/drive/status`, { headers: { Cookie: customerCookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/workspace/drive/init-folders`, { method: 'POST', headers: { Cookie: customerCookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/workspace/gmail/send-test`, { method: 'POST', headers: { Cookie: customerCookie } })).status, 403);
+
+    const adminDriveStatus = await fetch(`${baseUrl}/api/workspace/drive/status`, {
+      headers: { Cookie: adminCookie },
+    });
+    assert.equal(adminDriveStatus.status, 200);
+    const drivePayload = await adminDriveStatus.json();
+    assert.equal(drivePayload.ok, true);
+    assert.equal(drivePayload.connected, false);
+    assert.equal(drivePayload.senderEmail, 'vrpathlabs.official@gmail.com');
+
+    const badCsrfDriveInit = await fetch(`${baseUrl}/api/workspace/drive/init-folders`, {
+      method: 'POST',
+      headers: { Cookie: adminCookie, 'X-CSRF-Token': 'invalid-csrf' },
+    });
+    assert.equal(badCsrfDriveInit.status, 419);
+
+    const badCsrfSendOtp = await fetch(`${baseUrl}/api/workspace/gmail/send-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'invalid-csrf' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(badCsrfSendOtp.status, 419);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('Google Workspace email sanitization and Drive ID validation prevent injection', () => {
+  assert.equal(sanitizeHeader('user@example.com\r\nBcc: evil@attacker.com'), 'user@example.com Bcc: evil@attacker.com');
+  assert.equal(isSafeDriveId('1AbC_dEf-123456789'), true);
+  assert.equal(isSafeDriveId('../etc/passwd'), false);
+  assert.equal(isSafeDriveId("bad' or trashed=false"), false);
+  assert.equal(VR_DRIVE_FOLDERS.ROOT, 'VR Pathlabs');
+
+  const raw = buildRawEmail({
+    fromEmail: 'vrpathlabs.official@gmail.com',
+    toEmail: 'patient@example.com\r\nCc: leak@example.com',
+    subject: 'OTP\nInjected-Header: 1',
+    textBody: 'Your code is 123456',
+  });
+  const decoded = Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  assert.match(decoded, /^From: VR Pathlabs <vrpathlabs\.official@gmail\.com>\r\n/);
+  assert.doesNotMatch(decoded, /\r\nCc:/);
+  assert.doesNotMatch(decoded, /\r\nInjected-Header:/);
+});
+

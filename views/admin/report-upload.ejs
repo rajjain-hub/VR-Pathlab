@@ -1,11 +1,27 @@
 <%- include('partials/header', { pageTitle: 'Upload report', currentAdminPage: 'reports.php' }) %>
 <section class="panel">
     <% if (error) { %><p class="error"><%= error %></p><% } %>
-    <form method="post" action="/admin/report-upload.php" enctype="multipart/form-data" class="form-grid">
+    <p id="vr-upload-error" class="error" hidden></p>
+    <div class="workspace-actions" style="margin-top:0;">
+        <button type="button" class="button-secondary" data-workspace-connect>Connect Google Drive</button>
+        <span id="vr-upload-drive-status" class="muted" style="margin:0;">Optional: connect Google Drive to store a private copy and backup.</span>
+    </div>
+    <form id="vr-admin-report-upload-form" method="post" action="/admin/report-upload.php" enctype="multipart/form-data" class="form-grid">
         <input type="hidden" name="csrf" value="<%= csrfToken %>">
-        <label>Booking ID<input name="booking_id" type="number" min="1" required></label>
+        <label>Booking
+            <select name="booking_id" required>
+                <option value="">Select a booking</option>
+                <% (bookingsList || []).forEach(function(b) { %>
+                    <option value="<%= b.id %>">#<%= b.id %> · <%= b.booking_reference %> — <%= b.full_name %> (<%= b.test_name %>)</option>
+                <% }); %>
+            </select>
+        </label>
         <label>PDF report (max 4 MB)<input name="report" type="file" accept="application/pdf,.pdf" required></label>
-        <button>Upload securely</button>
+        <label class="checkbox-row wide">
+            <input type="checkbox" id="sync_to_drive" name="sync_to_drive" value="1">
+            <span>Also upload privately to Google Drive (Lab Reports &amp; Backup folders)</span>
+        </label>
+        <button type="submit">Upload securely</button>
     </form>
     <p class="muted">Reports are validated (PDF signature, max 4 MB, SHA-256 hash) and stored privately. No public links are created.</p>
 </section>

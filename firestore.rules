@@ -1,8 +1,330 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // Global default-deny safety net
     match /{document=**} {
       allow read, write: if false;
+    }
+
+    // Connection check document (read-only)
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // ---------------- Global Helpers ----------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'rajj42502@gmail.com';
+    }
+
+    function isAdminDoc() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || isAdminDoc();
+    }
+
+    // ---------------- Validation Helpers ----------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'createdAt'])
+        && data.keys().hasOnly(['email', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'email', 'phone', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 20))
+        && data.role in ['customer', 'admin']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHealthPackage(data) {
+      return data.keys().hasAll(['name', 'slug', 'price', 'isActive', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'slug', 'detail', 'description', 'price', 'imagePath',
+          'includedTests', 'sampleRequired', 'fastingInstructions',
+          'homeCollection', 'reportAvailability', 'isActive', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 180
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 100 && data.slug.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$')
+        && (!('detail' in data) || (data.detail is string && data.detail.size() <= 200))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 5000))
+        && data.price is number && data.price >= 0 && data.price <= 99999999
+        && (!('imagePath' in data) || (data.imagePath is string && data.imagePath.size() <= 255))
+        && (!('includedTests' in data) || (data.includedTests is string && data.includedTests.size() <= 30000))
+        && (!('sampleRequired' in data) || (data.sampleRequired is string && data.sampleRequired.size() <= 255))
+        && (!('fastingInstructions' in data) || (data.fastingInstructions is string && data.fastingInstructions.size() <= 10000))
+        && (!('homeCollection' in data) || (data.homeCollection is string && data.homeCollection.size() <= 10000))
+        && (!('reportAvailability' in data) || (data.reportAvailability is string && data.reportAvailability.size() <= 10000))
+        && data.isActive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLabTest(data) {
+      return data.keys().hasAll(['name', 'category', 'price', 'isActive', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'description', 'price', 'isActive', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 180
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 100
+        && (!('description' in data) || (data.description is string && data.description.size() <= 5000))
+        && data.price is number && data.price >= 0 && data.price <= 99999999
+        && data.isActive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategoryBundle(data) {
+      return data.keys().hasAll(['name', 'price', 'isActive', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'includedTests', 'description', 'price', 'isActive', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && (!('includedTests' in data) || (data.includedTests is string && data.includedTests.size() <= 65000))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 5000))
+        && data.price is number && data.price >= 0 && data.price <= 99999999
+        && data.isActive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'bookingReference', 'ownerUid', 'fullName', 'phone', 'patientCount',
+          'testType', 'testName', 'collectionType', 'preferredDate', 'preferredTime',
+          'address', 'status', 'paymentStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'bookingReference', 'ownerUid', 'fullName', 'phone', 'patientCount',
+          'testType', 'testName', 'collectionType', 'preferredDate', 'preferredTime',
+          'address', 'additionalMessage', 'status', 'paymentStatus', 'paymentReference',
+          'createdAt', 'updatedAt'
+        ])
+        && data.bookingReference is string && data.bookingReference.size() >= 4 && data.bookingReference.size() <= 40 && data.bookingReference.matches('^VR[A-Z0-9]+$')
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.phone is string && data.phone.size() == 10 && data.phone.matches('^[1-9][0-9]{9}$')
+        && data.patientCount is int && data.patientCount >= 1 && data.patientCount <= 20
+        && data.testType in ['packages', 'individual', 'categories']
+        && data.testName is string && data.testName.size() >= 1 && data.testName.size() <= 180
+        && data.collectionType in ['centre', 'home']
+        && data.preferredDate is string && data.preferredDate.size() == 10 && data.preferredDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.preferredTime is string && data.preferredTime.size() == 5 && data.preferredTime.matches('^[0-9]{2}:[0-9]{2}$')
+        && data.address is string && data.address.size() >= 5 && data.address.size() <= 3000
+        && (!('additionalMessage' in data) || (data.additionalMessage is string && data.additionalMessage.size() <= 3000))
+        && data.status in ['pending', 'confirmed', 'completed', 'cancelled']
+        && data.paymentStatus in ['unpaid', 'paid']
+        && (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEnquiry(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'fullName', 'phone', 'subject', 'message',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'fullName', 'email', 'phone', 'subject', 'message',
+          'status', 'adminReply', 'repliedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
+        && data.phone is string && data.phone.size() == 10 && data.phone.matches('^[1-9][0-9]{9}$')
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 5000
+        && data.status in ['new', 'in_progress', 'resolved']
+        && (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 5000))
+        && (!('repliedAt' in data) || data.repliedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLabReport(data) {
+      return data.keys().hasAll([
+          'bookingId', 'ownerUid', 'originalFilename', 'storageKey',
+          'mimeType', 'fileSizeBytes', 'sha256Hash', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'bookingId', 'ownerUid', 'originalFilename', 'storageKey',
+          'mimeType', 'fileSizeBytes', 'sha256Hash', 'createdAt'
+        ])
+        && data.bookingId is string && data.bookingId.size() >= 1 && data.bookingId.size() <= 128
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.originalFilename is string && data.originalFilename.size() >= 1 && data.originalFilename.size() <= 255
+        && data.storageKey is string && data.storageKey.size() >= 1 && data.storageKey.size() <= 128
+        && data.mimeType == 'application/pdf'
+        && data.fileSizeBytes is int && data.fileSizeBytes >= 1 && data.fileSizeBytes <= 4194304
+        && data.sha256Hash is string && data.sha256Hash.size() == 64 && data.sha256Hash.matches('^[a-f0-9]{64}$')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['adminUid', 'adminName', 'action', 'entityType', 'createdAt'])
+        && data.keys().hasOnly(['adminUid', 'adminName', 'action', 'entityType', 'entityId', 'createdAt'])
+        && data.adminUid is string && data.adminUid == request.auth.uid && data.adminUid.size() <= 128
+        && data.adminName is string && data.adminName.size() >= 1 && data.adminName.size() <= 120
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 100
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60
+        && (!('entityId' in data) || (data.entityId is string && data.entityId.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    // ---------------- Collection Rules ----------------
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isValidId(uid) && isAdmin() && isValidAdminUser(incoming()) && incoming().createdAt == request.time;
+      allow delete: if isValidId(uid) && isBootstrappedAdmin();
+    }
+
+    match /user_profiles/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(uid)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming())
+        && request.auth.uid == uid
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'customer'
+        && incoming().active == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            request.auth.uid == uid
+            && incoming().role == existing().role
+            && incoming().active == existing().active
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /health_packages/{packageId} {
+      allow get: if isValidId(packageId);
+      allow list: if true;
+      allow create: if isValidId(packageId) && isAdmin() && isValidHealthPackage(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(packageId) && isAdmin() && isValidHealthPackage(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(packageId) && isAdmin();
+    }
+
+    match /lab_tests/{testId} {
+      allow get: if isValidId(testId);
+      allow list: if true;
+      allow create: if isValidId(testId) && isAdmin() && isValidLabTest(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(testId) && isAdmin() && isValidLabTest(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(testId) && isAdmin();
+    }
+
+    match /category_bundles/{bundleId} {
+      allow get: if isValidId(bundleId);
+      allow list: if true;
+      allow create: if isValidId(bundleId) && isAdmin() && isValidCategoryBundle(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(bundleId) && isAdmin() && isValidCategoryBundle(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(bundleId) && isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(bookingId)
+        && isVerifiedUser()
+        && isValidBooking(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().paymentStatus == 'unpaid'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookingId)
+        && isVerifiedUser()
+        && isValidBooking(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().bookingReference == existing().bookingReference
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            resource.data.ownerUid == request.auth.uid
+            && !(existing().status in ['completed', 'cancelled'])
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /contact_enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(enquiryId)
+        && isVerifiedUser()
+        && isValidEnquiry(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'new'
+        && !('adminReply' in incoming())
+        && !('repliedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(enquiryId)
+        && isAdmin()
+        && isValidEnquiry(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /lab_reports/{reportId} {
+      allow get: if isValidId(reportId) && isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(reportId)
+        && isAdmin()
+        && isValidLabReport(incoming())
+        && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /admin_audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidAuditLog(incoming()) && incoming().createdAt == request.time;
+      allow update, delete: if false;
     }
   }
 }
