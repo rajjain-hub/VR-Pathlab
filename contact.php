@@ -128,8 +128,8 @@ include __DIR__ . '/includes/head.php';
 
                             <div class="contactitem">
                                 <h3>Email Us</h3>
-                                <a href="mailto:vrgrp.official@gmail.com">
-                                    vrgrp.official@gmail.com
+                                <a href="mailto:vrpathlabs.official@gmail.com">
+                                    vrpathlabs.official@gmail.com
                                 </a>
                             </div>
 
