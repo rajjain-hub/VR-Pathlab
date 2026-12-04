@@ -17,7 +17,7 @@ function vrFirebaseHttp(string $url,string $method,array $headers,?string $body=
     $ok=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);curl_close($ch);
     if($ok===false)throw new RuntimeException('Firebase network request failed');
     if($status<200||$status>=300)throw new RuntimeException('Firebase HTTP '.$status,$status);
-    return json_decode($result,true,512,JSON_THROW_ON_ERROR);
+    return $result === '' ? [] : json_decode($result,true,512,JSON_THROW_ON_ERROR);
 }
 function vrFirebaseToken(): string {
     static $token=null,$expiry=0;

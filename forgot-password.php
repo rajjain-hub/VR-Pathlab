@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     unset($_SESSION['otp_verified_token']);
                     $_SESSION['otp_email'] = $email;
                     $_SESSION['otp_stage'] = $stage = 'verify';
-                    $stmt = $pdo->prepare('SELECT id, full_name, email FROM users WHERE email = :email AND is_active = 1 LIMIT 1');
+                    $stmt = $pdo->prepare('SELECT id, full_name, email FROM users WHERE email = :email AND role = \'customer\' AND is_active = 1 LIMIT 1');
                     $stmt->execute(['email' => $email]);
                     $user = $stmt->fetch(PDO::FETCH_ASSOC);
                     if ($user) {
@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $pdo->commit();
                             try { otpSend((string)$user['email'], (string)$user['full_name'], $code); }
                             catch (Throwable $mailErr) {
-                                error_log('VR OTP SMTP: '.$mailErr->getMessage());
+                                error_log('VR OTP Gmail: '.$mailErr->getMessage());
                                 $pdo->prepare('UPDATE password_reset_otps SET used_at = UTC_TIMESTAMP() WHERE id = ?')->execute([$id]);
                             }
                         }
@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!preg_match('/^[0-9]{6}$/D', $code)) {
                     $error = 'Enter the 6-digit OTP.';
                 } else {
-                    $stmt = $pdo->prepare('SELECT o.id, o.otp_hash, o.attempts FROM password_reset_otps o JOIN users u ON u.id = o.user_id WHERE u.email = :email AND u.is_active = 1 AND o.used_at IS NULL AND o.verified_at IS NULL AND o.expires_at > UTC_TIMESTAMP() ORDER BY o.id DESC LIMIT 1');
+                    $stmt = $pdo->prepare('SELECT o.id, o.otp_hash, o.attempts FROM password_reset_otps o JOIN users u ON u.id = o.user_id WHERE u.email = :email AND u.is_active = 1 AND u.role = \'customer\' AND o.used_at IS NULL AND o.verified_at IS NULL AND o.expires_at > UTC_TIMESTAMP() ORDER BY o.id DESC LIMIT 1');
                     $stmt->execute(['email'=>(string)($_SESSION['otp_email'] ?? '')]);
                     $row = $stmt->fetch(PDO::FETCH_ASSOC);
                     if (!$row || (int)$row['attempts'] >= 5) {
@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $pdo->prepare('UPDATE password_reset_otps SET attempts = attempts + 1 WHERE id = ? AND attempts < 5')->execute([(int)$row['id']]);
                         if (password_verify($code, (string)$row['otp_hash'])) {
                             $proof = bin2hex(random_bytes(32));
-                            $updated = $pdo->prepare('UPDATE password_reset_otps SET verified_at = UTC_TIMESTAMP(), verified_token_hash = ? WHERE id = ? AND attempts <= 5 AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()');
+                            $updated = $pdo->prepare('UPDATE password_reset_otps SET verified_at = UTC_TIMESTAMP(), verified_token_hash = ? WHERE id = ? AND attempts <= 5 AND verified_at IS NULL AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()');
                             $updated->execute([hash('sha256',$proof),(int)$row['id']]);
                             if ($updated->rowCount() === 1) {
                                 session_regenerate_id(true);
@@ -83,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 else {
                     $proof = (string)($_SESSION['otp_verified_token'] ?? '');
                     $pdo->beginTransaction();
-                    $stmt = $pdo->prepare('SELECT o.id, o.user_id FROM password_reset_otps o JOIN users u ON u.id = o.user_id WHERE o.verified_token_hash = ? AND u.email = ? AND u.is_active = 1 AND o.verified_at IS NOT NULL AND o.used_at IS NULL AND o.expires_at > UTC_TIMESTAMP() LIMIT 1 FOR UPDATE');
+                    $stmt = $pdo->prepare('SELECT o.id, o.user_id FROM password_reset_otps o JOIN users u ON u.id = o.user_id WHERE o.verified_token_hash = ? AND u.email = ? AND u.is_active = 1 AND u.role = \'customer\' AND o.verified_at IS NOT NULL AND o.used_at IS NULL AND o.expires_at > UTC_TIMESTAMP() LIMIT 1 FOR UPDATE');
                     $stmt->execute([hash('sha256',$proof),(string)($_SESSION['otp_email'] ?? '')]);
                     $row = $proof !== '' ? $stmt->fetch(PDO::FETCH_ASSOC) : false;
                     if (!$row) {
@@ -113,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $error = 'Please wait ' . $wait . ' seconds before resending OTP.';
                 } else {
                     // Rate limit by account too, not only by the browser session.
-                    $stmt = $pdo->prepare('SELECT id, full_name, email FROM users WHERE email = ? AND is_active = 1 LIMIT 1');
+                    $stmt = $pdo->prepare('SELECT id, full_name, email FROM users WHERE email = ? AND role = \'customer\' AND is_active = 1 LIMIT 1');
                     $stmt->execute([$email]);
                     $user = $stmt->fetch(PDO::FETCH_ASSOC);
                     if ($user) {
@@ -134,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             try {
                                 otpSend((string) $user['email'], (string) $user['full_name'], $code);
                             } catch (Throwable $mailErr) {
-                                error_log('VR OTP SMTP: ' . $mailErr->getMessage());
+                                error_log('VR OTP Gmail: ' . $mailErr->getMessage());
                                 $pdo->prepare('UPDATE password_reset_otps SET used_at = UTC_TIMESTAMP() WHERE id = ?')->execute([$id]);
                                 $error = 'Could not send OTP right now. Please try again later.';
                             }

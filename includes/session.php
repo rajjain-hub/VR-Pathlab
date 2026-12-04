@@ -35,7 +35,7 @@ final class VrFirestoreSession implements SessionHandlerInterface, SessionUpdate
         $key=$this->key($id);
         try {
             $doc=vrFsGet('web_sessions',$key);
-            if($doc)vrFsDelete('web_sessions',$key,(string)$doc['updateTime']);
+            if($doc)vrFsReplace('web_sessions',$key,['payload'=>'','expires'=>0],(string)$doc['updateTime']);
             unset($this->versions[$key]);
             return true;
         }catch(Throwable $e){error_log('Session destruction failed');return false;}

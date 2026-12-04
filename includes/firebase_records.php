@@ -28,7 +28,7 @@ function vrCustomerRecords(string $uid,string $collection,int $limit=100): array
 // Calendar months, clamped to the final day of the destination month (SQL-compatible).
 function vrReportExpiry(DateTimeImmutable $uploaded): DateTimeImmutable {
     $target=$uploaded->modify('first day of this month')->modify('+6 months');
-    return $target->setDate((int)$target->format('Y'),(int)$target->format('m'),min((int)$uploaded->format('d'),(int)$target->format('t')));
+    return $target->setTime((int)$uploaded->format('H'),(int)$uploaded->format('i'),(int)$uploaded->format('s'))->setDate((int)$target->format('Y'),(int)$target->format('m'),min((int)$uploaded->format('d'),(int)$target->format('t')));
 }
 function vrReportVisible(array $fields,string $uid,DateTimeImmutable $now): bool {
     if(($fields['owner_uid']??null)!==$uid||!is_string($fields['created_at']??null))return false;
