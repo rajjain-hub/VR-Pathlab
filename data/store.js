@@ -350,6 +350,16 @@ const isTestRun =
   process.execArgv.some((arg) => arg === '--test') ||
   process.argv.some((arg) => arg.endsWith('.test.js'));
 
+// Demo credentials are only valid in the explicit automated test environment.
+function disableDemoAccounts() {
+  if (isTestRun) return;
+  for (const user of store.users) {
+    if (['admin@vrpathlabs.com','patient@vrpathlabs.com'].includes(user.email)) {
+      user.is_active=0;
+      user.password_hash='';
+    }
+  }
+}
 function syncCounters() {
   const maxId = (arr) => arr.reduce((m, r) => Math.max(m, Number(r?.id || 0)), 0);
   nextUserId = Math.max(nextUserId, maxId(store.users) + 1);
@@ -437,3 +447,5 @@ if (!isTestRun && fs.existsSync(dbFilePath)) {
   }
 }
 
+
+disableDemoAccounts();

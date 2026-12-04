@@ -309,8 +309,8 @@ service cloud.firestore {
     }
 
     match /lab_reports/{reportId} {
-      allow get: if isValidId(reportId) && isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isAdmin());
-      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+      allow get: if isValidId(reportId) && isAdmin();
+      allow list: if isAdmin();
       allow create: if isValidId(reportId)
         && isAdmin()
         && isValidLabReport(incoming())

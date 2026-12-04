@@ -23,8 +23,7 @@ const auth = getAuth(app);
 const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
 export const SCOPES = [
-  'https://www.googleapis.com/auth/gmail.send',
-  'https://www.googleapis.com/auth/drive',
+  // Workspace APIs use dedicated server credentials; do not request broad browser scopes.
 ];
 
 // Kept strictly in memory — never persisted to localStorage or sessionStorage

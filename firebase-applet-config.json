@@ -1,11 +1,10 @@
 {
-  "projectId": "gen-lang-client-0549771827",
-  "appId": "1:416568739381:web:0ad2cbf6114c8c78e4137c",
-  "apiKey": "AIzaSyDpSlXHKGDStwLpBsIjuGF48M54XdO2Dqc",
-  "authDomain": "gen-lang-client-0549771827.firebaseapp.com",
-  "storageBucket": "gen-lang-client-0549771827.firebasestorage.app",
-  "messagingSenderId": "416568739381",
-  "measurementId": "",
-  "oAuthClientId": "416568739381-lnk9h5mjln5iv4v0jbg1cbpmkn2jg8ie.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "projectId": "vr-pathlabs",
+  "appId": "1:299881946438:web:1c318aa6b17d0e5846d947",
+  "apiKey": "AIzaSyBZe9r_HDDa6_qQe7RoKuIEPKDVvJnv_Mk",
+  "authDomain": "vr-pathlabs.firebaseapp.com",
+  "storageBucket": "vr-pathlabs.firebasestorage.app",
+  "messagingSenderId": "299881946438",
+  "measurementId": "G-8776QP9Z72",
+  "firestoreDatabaseId": "(default)"
 }

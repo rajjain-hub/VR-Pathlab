@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { initializeApp as initAdminApp, getApps as getAdminApps, getApp as getAdminApp } from 'firebase-admin/app';
+import { initializeApp as initAdminApp, getApps as getAdminApps, getApp as getAdminApp, cert } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { store, saveStore, saveReportFile, readReportFile } from './data/store.js';
 import {
@@ -31,9 +31,13 @@ const firebaseConfigPath = path.join(__dirname, 'firebase-applet-config.json');
 const firebaseConfig = fs.existsSync(firebaseConfigPath)
   ? JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf8'))
   : null;
-const firebaseAdminApp = firebaseConfig?.projectId
-  ? (getAdminApps().length ? getAdminApp() : initAdminApp({ projectId: firebaseConfig.projectId }))
-  : null;
+const projectId = process.env.FIREBASE_PROJECT_ID || firebaseConfig?.projectId;
+if (projectId !== firebaseConfig?.projectId) throw new Error('Firebase project configuration mismatch');
+const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+if (Boolean(clientEmail) !== Boolean(privateKey)) throw new Error('Incomplete Firebase service account configuration');
+const firebaseAdminOptions = { projectId, ...(clientEmail && privateKey ? { credential: cert({projectId, clientEmail, privateKey}) } : {}) };
+const firebaseAdminApp = projectId ? (getAdminApps().length ? getAdminApp() : initAdminApp(firebaseAdminOptions)) : null;
 const firebaseAdminAuth = firebaseAdminApp ? getAdminAuth(firebaseAdminApp) : null;
 const BOOTSTRAPPED_ADMIN_EMAIL = 'rajj42502@gmail.com';
 
@@ -59,6 +63,8 @@ function isHttpsRequest(req) {
   );
 }
 
+const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+if (isProduction && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32 || process.env.SESSION_SECRET === 'change-this-session-secret')) throw new Error('A strong SESSION_SECRET is required');
 const sessionSecret = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 app.use(
   session({
@@ -75,12 +81,12 @@ app.use(
   })
 );
 
-// Use SameSite=None; Secure over HTTPS so cookies work inside cross-site preview iframes and direct tabs
+// Use first-party cookies; production requires HTTPS.
 app.use((req, res, next) => {
   if (req.session && req.session.cookie) {
     const isHttps = isHttpsRequest(req);
-    req.session.cookie.sameSite = isHttps ? 'none' : 'lax';
-    req.session.cookie.secure = isHttps;
+    req.session.cookie.sameSite = 'lax';
+    req.session.cookie.secure = isProduction || isHttps;
   }
   next();
 });
@@ -275,7 +281,7 @@ function regenerateSession(req, updates) {
     req.session.regenerate((err) => {
       if (err) return reject(err);
       Object.assign(req.session, oldData, updates);
-      req.session.cookie.sameSite = isHttps ? 'none' : 'lax';
+      req.session.cookie.sameSite = 'lax';
       req.session.cookie.secure = isHttps;
       req.session.save((saveErr) => (saveErr ? reject(saveErr) : resolve()));
     });
@@ -605,7 +611,7 @@ app.post('/api/auth/firebase-session', async (req, res) => {
   }
 
   try {
-    const decoded = await firebaseAdminAuth.verifyIdToken(idToken);
+    const decoded = await firebaseAdminAuth.verifyIdToken(idToken, true);
     const email = String(decoded.email || '').trim().toLowerCase();
     if (!email || decoded.email_verified !== true) {
       return res.status(403).json({ ok: false, error: 'A verified email address is required.' });
@@ -639,6 +645,7 @@ app.post('/api/auth/firebase-session', async (req, res) => {
       store.users.push(user);
       saveStore();
     } else {
+      if (user.firebase_uid && user.firebase_uid !== decoded.uid) return res.status(403).json({ok:false,error:'Account identity mismatch.'});
       if (user.is_active !== 1) {
         return res.status(403).json({ ok: false, error: 'This account has been deactivated.' });
       }
@@ -824,7 +831,7 @@ app.post(['/forgot-password', '/forgot-password.php'], async (req, res) => {
   const token = String(req.body.csrf_token || '');
   let error = '';
   let notice = '';
-  const isDevPreview = process.env.NODE_ENV !== 'production';
+  const isDevPreview = !isProduction && process.env.NODE_ENV === 'test' && process.env.VR_ALLOW_TEST_OTP === '1';
 
   if (!verifyCsrf(otpCsrf, token)) {
     error = 'Session expired. Refresh the page and try again.';
@@ -1026,10 +1033,10 @@ app.post('/api/workspace/gmail/send-otp', async (req, res) => {
     return res.status(429).json({ ok: false, error: `Please wait ${wait} seconds before sending another Gmail OTP.` });
   }
 
-  const bearer = extractBearerToken(req);
+  const bearer = '';
   let token = '';
   try {
-    token = await resolveServerGmailToken(bearer);
+    token = await resolveServerGmailToken();
   } catch (err) {
     return res.status(502).json({ ok: false, error: err instanceof Error ? err.message : 'Unable to obtain Gmail token.' });
   }
@@ -1709,9 +1716,9 @@ app.get('/api/workspace/drive/status', requireAdminApi, async (req, res) => {
     process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN
   );
   const serverGmailConfigured = Boolean(
-    (process.env.GMAIL_CLIENT_ID || process.env.GOOGLE_CLIENT_ID) &&
-      (process.env.GMAIL_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET) &&
-      (process.env.GMAIL_REFRESH_TOKEN || process.env.GOOGLE_REFRESH_TOKEN)
+    process.env.GMAIL_CLIENT_ID &&
+      process.env.GMAIL_CLIENT_SECRET &&
+      process.env.GMAIL_REFRESH_TOKEN
   );
   const senderEmail = process.env.GMAIL_SENDER_EMAIL || 'vrpathlabs.official@gmail.com';
   try {
