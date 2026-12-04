@@ -4,7 +4,7 @@ require __DIR__.'/includes/auth.php';
 require dirname(__DIR__).'/includes/report_access.php';
 reportHeaders();
 $id=filter_input(INPUT_GET,'id',FILTER_VALIDATE_INT)?:0;
-$s=$pdo->prepare('SELECT id,storage_key FROM lab_reports WHERE id=?');
+$s=$pdo->prepare('SELECT id,storage_key,sha256_hash FROM lab_reports WHERE id=?');
 $s->execute([$id]);$r=$s->fetch(PDO::FETCH_ASSOC);
 if(!$r){http_response_code(404);exit('Not found');}
 $preview=($_GET['preview']??'')==='1';
